@@ -1,0 +1,25 @@
+# Throwaway local PostgreSQL for the testbed. Bound to 127.0.0.1 only. Lab-only password.
+services:
+  pg:
+    image: postgres:16.16
+    environment:
+      POSTGRES_PASSWORD: labpass
+    ports:
+      - "127.0.0.1:5433:5432"
+    command: ["postgres", "-c", "log_statement=all", "-c", "log_line_prefix=%m [%p] u=%u db=%d app=%a "]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  trino:
+    image: trinodb/trino:468
+    profiles: ["trino"]
+    ports:
+      - "127.0.0.1:8085:8080"
+    volumes:
+      - ./testbed/trino/jvm.config:/etc/trino/jvm.config:ro
+      - ./testbed/trino/access-control.properties:/etc/trino/access-control.properties:ro
+      - ./testbed/trino/catalog/memory.properties:/etc/trino/catalog/memory.properties:ro
+      - ./testbed/trino/rules:/etc/trino/rules

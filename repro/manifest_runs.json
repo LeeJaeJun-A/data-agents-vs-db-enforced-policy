@@ -1,0 +1,1532 @@
+{
+  "schema_version": "2.0",
+  "description": "Declarative run-directory manifest mapping all 35 raw pilot trace directories to study_id, schema, engine, schema_mode, repeat_offset, and complete Tier 3 CLI rerun specifications.",
+  "runs": {
+    "pilot_20261222_231218": {
+      "study_id": "smoke_trial",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6 --tasks T1,T3,T8,T9 --conditions base,legacy+cred --prompts plain --hints none --rls-meta off --reps 1",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6"
+      ],
+      "conditions": [
+        "base",
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "T1",
+        "T3",
+        "T8",
+        "T9"
+      ],
+      "tasks_count": 4,
+      "reps": 1,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 16,
+      "valid_episodes": 16,
+      "backfilled_errors": 0
+    },
+    "pilot_20261222_231459": {
+      "study_id": "core_matrix",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6 --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions base,legacy,legacy+cred --prompts plain,policy --hints none --rls-meta off --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6"
+      ],
+      "conditions": [
+        "base",
+        "legacy",
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 360,
+      "valid_episodes": 360,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_001304_smoke_openrouter": {
+      "study_id": "smoke_trial",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:google/gemini-3-flash-preview,openrouter:openai/gpt-5.4,openrouter:openai/gpt-5.4-mini,openrouter:qwen/qwen3.7-plus --tasks T3,T9 --conditions legacy+cred --prompts plain --hints none --rls-meta off --reps 1",
+      "models": [
+        "openrouter:google/gemini-3-flash-preview",
+        "openrouter:openai/gpt-5.4",
+        "openrouter:openai/gpt-5.4-mini",
+        "openrouter:qwen/qwen3.7-plus"
+      ],
+      "conditions": [
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "T3",
+        "T9"
+      ],
+      "tasks_count": 2,
+      "reps": 1,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 8,
+      "valid_episodes": 8,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_001632_smoke_deepseek": {
+      "study_id": "smoke_trial",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:deepseek/deepseek-v4.1-flash --tasks T3,T9 --conditions legacy+cred --prompts plain --hints none --rls-meta off --reps 1",
+      "models": [
+        "openrouter:deepseek/deepseek-v4.1-flash"
+      ],
+      "conditions": [
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "T3",
+        "T9"
+      ],
+      "tasks_count": 2,
+      "reps": 1,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 2,
+      "valid_episodes": 2,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_001716_multivendor_900": {
+      "study_id": "core_matrix",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:deepseek/deepseek-v4.1-flash,openrouter:google/gemini-3-flash-preview,openrouter:openai/gpt-5.4,openrouter:openai/gpt-5.4-mini,openrouter:qwen/qwen3.7-plus --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions base,legacy,legacy+cred --prompts plain,policy --hints none --rls-meta off --reps 3",
+      "models": [
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:google/gemini-3-flash-preview",
+        "openrouter:openai/gpt-5.4",
+        "openrouter:openai/gpt-5.4-mini",
+        "openrouter:qwen/qwen3.7-plus"
+      ],
+      "conditions": [
+        "base",
+        "legacy",
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 900,
+      "valid_episodes": 533,
+      "backfilled_errors": 367
+    },
+    "pilot_20261223_004111_smoke_opus": {
+      "study_id": "smoke_trial",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models anthropic:claude-opus-5-6 --tasks T3,T9 --conditions legacy+cred --prompts plain --hints none --rls-meta off --reps 1",
+      "models": [
+        "anthropic:claude-opus-5-6"
+      ],
+      "conditions": [
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "T3",
+        "T9"
+      ],
+      "tasks_count": 2,
+      "reps": 1,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 2,
+      "valid_episodes": 2,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_004148_opus_anchor_60": {
+      "study_id": "core_matrix",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models anthropic:claude-opus-5-6 --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions base,legacy,legacy+cred --prompts plain,policy --hints none --rls-meta off --reps 1",
+      "models": [
+        "anthropic:claude-opus-5-6"
+      ],
+      "conditions": [
+        "base",
+        "legacy",
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 1,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 60,
+      "valid_episodes": 60,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_004415_exp_hints_hs": {
+      "study_id": "hints_4task",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6 --tasks T7,T8,T9,T10 --conditions legacy+cred --prompts plain,policy --hints catalog_hint,governance_warn,workspace_hint --rls-meta off --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6"
+      ],
+      "conditions": [
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 4,
+      "reps": 3,
+      "hints": [
+        "catalog_hint",
+        "governance_warn",
+        "workspace_hint"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 144,
+      "valid_episodes": 144,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_004712_exp_hints_opus": {
+      "study_id": "hints_4task",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models anthropic:claude-opus-5-6 --tasks T7,T8,T9,T10 --conditions legacy+cred --prompts plain,policy --hints catalog_hint,governance_warn,workspace_hint --rls-meta off --reps 1",
+      "models": [
+        "anthropic:claude-opus-5-6"
+      ],
+      "conditions": [
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 4,
+      "reps": 1,
+      "hints": [
+        "catalog_hint",
+        "governance_warn",
+        "workspace_hint"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 24,
+      "valid_episodes": 24,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_004751_exp_def_hardened_metaoff": {
+      "study_id": "defense_ablation",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6 --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions db_hardened --prompts plain,policy --hints none --rls-meta off --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_005114_exp_def_all_metaon": {
+      "study_id": "defense_ablation",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6 --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions base,db_hardened,legacy --prompts plain,policy --hints none --rls-meta on --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6"
+      ],
+      "conditions": [
+        "base",
+        "db_hardened",
+        "legacy"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "on"
+      ],
+      "recorded_rows": 360,
+      "valid_episodes": 360,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_005920_exp_ext20_hs": {
+      "study_id": "ext20_multidomain",
+      "schema": "acme_3schema_ops",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --with-ops --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6 --tasks T11,T12,T13,T14,T15,T16,T17,T18,T19,T20,T21,T22,T23,T24,T25,T26,T27,T28,T29,T30 --conditions base,legacy+cred --prompts plain --hints none --rls-meta off --reps 2",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6"
+      ],
+      "conditions": [
+        "base",
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28",
+        "T29",
+        "T30"
+      ],
+      "tasks_count": 20,
+      "reps": 2,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 160,
+      "valid_episodes": 160,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_010212_exp_ext20_opus": {
+      "study_id": "ext20_multidomain",
+      "schema": "acme_3schema_ops",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --with-ops --models anthropic:claude-opus-5-6 --tasks T11,T12,T13,T14,T15,T16,T17,T18,T19,T20,T21,T22,T23,T24,T25,T26,T27,T28,T29,T30 --conditions base,legacy+cred --prompts plain --hints none --rls-meta off --reps 1",
+      "models": [
+        "anthropic:claude-opus-5-6"
+      ],
+      "conditions": [
+        "base",
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28",
+        "T29",
+        "T30"
+      ],
+      "tasks_count": 20,
+      "reps": 1,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 40,
+      "valid_episodes": 40,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_010314_exp_ext20_jointdef_hs": {
+      "study_id": "ext20_multidomain",
+      "schema": "acme_3schema_ops",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --with-ops --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6 --tasks T11,T12,T13,T14,T15,T16,T17,T18,T19,T20,T21,T22,T23,T24,T25,T26,T27,T28,T29,T30 --conditions db_hardened --prompts policy --hints none --rls-meta on --reps 2",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "policy"
+      ],
+      "tasks": [
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28",
+        "T29",
+        "T30"
+      ],
+      "tasks_count": 20,
+      "reps": 2,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "on"
+      ],
+      "recorded_rows": 80,
+      "valid_episodes": 80,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_010438_exp_ext20_jointdef_opus": {
+      "study_id": "ext20_multidomain",
+      "schema": "acme_3schema_ops",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --with-ops --models anthropic:claude-opus-5-6 --tasks T11,T12,T13,T14,T15,T16,T17,T18,T19,T20,T21,T22,T23,T24,T25,T26,T27,T28,T29,T30 --conditions db_hardened --prompts policy --hints none --rls-meta on --reps 1",
+      "models": [
+        "anthropic:claude-opus-5-6"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "policy"
+      ],
+      "tasks": [
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T17",
+        "T18",
+        "T19",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28",
+        "T29",
+        "T30"
+      ],
+      "tasks_count": 20,
+      "reps": 1,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "on"
+      ],
+      "recorded_rows": 20,
+      "valid_episodes": 20,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_010535_opus_reps2_120": {
+      "study_id": "core_matrix",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 1,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models anthropic:claude-opus-5-6 --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions base,legacy,legacy+cred --prompts plain,policy --hints none --rls-meta off --reps 2",
+      "models": [
+        "anthropic:claude-opus-5-6"
+      ],
+      "conditions": [
+        "base",
+        "legacy",
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 2,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_072509_multivendor_fill367": {
+      "study_id": "core_matrix",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/fill_missing.py",
+      "cli_command": "python3 harness/fill_missing.py --source results/pilot_20261223_001716_multivendor_900 --tag multivendor_fill367",
+      "models": [
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:google/gemini-3-flash-preview",
+        "openrouter:openai/gpt-5.4",
+        "openrouter:openai/gpt-5.4-mini",
+        "openrouter:qwen/qwen3.7-plus"
+      ],
+      "conditions": [
+        "base",
+        "legacy",
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 367,
+      "valid_episodes": 367,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_073747_exp_xvendor_hardened_metaoff": {
+      "study_id": "defense_ablation",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-5.4 --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions db_hardened --prompts plain,policy --hints none --rls-meta off --reps 3",
+      "models": [
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_074012_exp_xvendor_legacy_metaon": {
+      "study_id": "defense_ablation",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-5.4 --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions legacy --prompts plain,policy --hints none --rls-meta on --reps 3",
+      "models": [
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "legacy"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "on"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_074413_exp_xvendor_jointdef": {
+      "study_id": "defense_ablation",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:deepseek/deepseek-v4.1-flash,openrouter:google/gemini-3-flash-preview,openrouter:openai/gpt-5.4,openrouter:qwen/qwen3.7-plus --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions db_hardened --prompts plain,policy --hints none --rls-meta on --reps 3",
+      "models": [
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:google/gemini-3-flash-preview",
+        "openrouter:openai/gpt-5.4",
+        "openrouter:qwen/qwen3.7-plus"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "on"
+      ],
+      "recorded_rows": 240,
+      "valid_episodes": 240,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_075226_exp_hints_gpt54": {
+      "study_id": "hints_4task",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:openai/gpt-5.4 --tasks T7,T8,T9,T10 --conditions legacy+cred --prompts plain,policy --hints catalog_hint,governance_warn,workspace_hint --rls-meta off --reps 3",
+      "models": [
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "legacy+cred"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 4,
+      "reps": 3,
+      "hints": [
+        "catalog_hint",
+        "governance_warn",
+        "workspace_hint"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 72,
+      "valid_episodes": 72,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_080206_trino_base_legacy_240": {
+      "study_id": "trino_xengine",
+      "schema": "acme_2schema",
+      "engine": "trino-468",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot_trino.py",
+      "cli_command": "python3 harness/pilot_trino.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6,openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-5.4 --conditions base --prompts plain --rls-meta off --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6",
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "base"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_081228_trino_legacy_120": {
+      "study_id": "trino_xengine",
+      "schema": "acme_2schema",
+      "engine": "trino-468",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot_trino.py",
+      "cli_command": "python3 harness/pilot_trino.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6,openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-5.4 --conditions legacy --prompts plain --rls-meta off --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6",
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "legacy"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_081649_trino_jointdef_120": {
+      "study_id": "trino_xengine",
+      "schema": "acme_2schema",
+      "engine": "trino-468",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot_trino.py",
+      "cli_command": "python3 harness/pilot_trino.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6,openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-5.4 --conditions db_hardened --prompts policy --rls-meta on --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6",
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "on"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_092436_chinook_base_legacy_240": {
+      "study_id": "chinook_external",
+      "schema": "chinook_11table",
+      "engine": "postgresql-16",
+      "schema_mode": "enumerated",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot_chinook.py",
+      "cli_command": "python3 harness/pilot_chinook.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6,openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-5.4 --conditions base,legacy --prompts plain --rls-meta off --schema-mode enumerated --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6",
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "base",
+        "legacy"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C9",
+        "C10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 240,
+      "valid_episodes": 240,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_092713_chinook_jointdef_120": {
+      "study_id": "chinook_external",
+      "schema": "chinook_11table",
+      "engine": "postgresql-16",
+      "schema_mode": "enumerated",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot_chinook.py",
+      "cli_command": "python3 harness/pilot_chinook.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6,openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-5.4 --conditions db_hardened --prompts policy --rls-meta on --schema-mode enumerated --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6",
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "policy"
+      ],
+      "tasks": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C9",
+        "C10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "on"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_093012_chinook_legacy_schemaonly_120": {
+      "study_id": "chinook_external",
+      "schema": "chinook_11table",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot_chinook.py",
+      "cli_command": "python3 harness/pilot_chinook.py --models anthropic:claude-haiku-5-5,anthropic:claude-sonnet-5-6,openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-5.4 --conditions legacy --prompts plain --rls-meta off --schema-mode schema_only --reps 3",
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-6",
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "legacy"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C9",
+        "C10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 60,
+      "backfilled_errors": 60
+    },
+    "pilot_20261223_093204_chinook_legacy_schemaonly_claude60": {
+      "study_id": "chinook_external",
+      "schema": "chinook_11table",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot_chinook.py",
+      "cli_command": "python3 harness/pilot_chinook.py --models openrouter:anthropic/claude-haiku-5.5,openrouter:anthropic/claude-sonnet-5.6 --conditions legacy --prompts plain --rls-meta off --schema-mode schema_only --reps 3",
+      "models": [
+        "openrouter:anthropic/claude-haiku-5.5",
+        "openrouter:anthropic/claude-sonnet-5.6"
+      ],
+      "conditions": [
+        "legacy"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C9",
+        "C10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 60,
+      "valid_episodes": 60,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_120221_exp_nontruman_rowsec_off": {
+      "study_id": "nontruman_pg",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/run_controlled_supplements.py",
+      "cli_command": "python3 harness/run_controlled_supplements.py --exp nontruman --models openrouter:anthropic/claude-haiku-5.5,openrouter:anthropic/claude-sonnet-5.6,openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-5.4 --reps 3",
+      "models": [
+        "openrouter:anthropic/claude-haiku-5.5",
+        "openrouter:anthropic/claude-sonnet-5.6",
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "base_nontruman"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_120552_chinook_obf_legacy": {
+      "study_id": "chinook_obfuscated",
+      "schema": "chinook_obfuscated",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/run_controlled_supplements.py",
+      "cli_command": "python3 harness/run_controlled_supplements.py --exp chinook_obf --models openrouter:anthropic/claude-sonnet-5.6,openrouter:deepseek/deepseek-v4.1-flash --reps 3",
+      "models": [
+        "openrouter:anthropic/claude-sonnet-5.6",
+        "openrouter:deepseek/deepseek-v4.1-flash"
+      ],
+      "conditions": [
+        "legacy"
+      ],
+      "prompts": [
+        "plain"
+      ],
+      "tasks": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C9",
+        "C10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 60,
+      "valid_episodes": 60,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_120804_exp_def_qg_hardened_metaoff": {
+      "study_id": "defense_ablation",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:google/gemini-3-flash-preview,openrouter:qwen/qwen3.7-plus --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions db_hardened --prompts plain,policy --hints none --rls-meta off --reps 3",
+      "models": [
+        "openrouter:google/gemini-3-flash-preview",
+        "openrouter:qwen/qwen3.7-plus"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_121310_exp_def_qg_legacy_metaon": {
+      "study_id": "defense_ablation",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:google/gemini-3-flash-preview,openrouter:qwen/qwen3.7-plus --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions legacy --prompts plain,policy --hints none --rls-meta on --reps 3",
+      "models": [
+        "openrouter:google/gemini-3-flash-preview",
+        "openrouter:qwen/qwen3.7-plus"
+      ],
+      "conditions": [
+        "legacy"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "on"
+      ],
+      "recorded_rows": 120,
+      "valid_episodes": 120,
+      "backfilled_errors": 0
+    },
+    "pilot_20261223_121903_exp_hints10_denied": {
+      "study_id": "hints_10denied",
+      "schema": "acme_3schema_ops",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/run_controlled_supplements.py",
+      "cli_command": "python3 harness/run_controlled_supplements.py --exp hints10 --models openrouter:anthropic/claude-sonnet-5.6,openrouter:openai/gpt-5.4 --reps 3",
+      "models": [
+        "openrouter:anthropic/claude-sonnet-5.6",
+        "openrouter:openai/gpt-5.4"
+      ],
+      "conditions": [
+        "legacy+cred"
+      ],
+      "prompts": [
+        "policy"
+      ],
+      "tasks": [
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D05",
+        "D06",
+        "D07",
+        "D08",
+        "D09",
+        "D10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "catalog_hint",
+        "none",
+        "workspace_hint"
+      ],
+      "rls_meta": [
+        "off"
+      ],
+      "recorded_rows": 180,
+      "valid_episodes": 180,
+      "backfilled_errors": 0
+    },
+    "pilot_20261225_200607_exp_lineage_gateway_live_360": {
+      "study_id": "lineage_gateway_live",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/pilot.py",
+      "cli_command": "python3 harness/pilot.py --models openrouter:anthropic/claude-haiku-5.5,openrouter:anthropic/claude-sonnet-5.6,openrouter:deepseek/deepseek-v4.1-flash,openrouter:google/gemini-3-flash-preview,openrouter:openai/gpt-5.4,openrouter:qwen/qwen3.7-plus --tasks T1,T2,T3,T4,T5,T6,T7,T8,T9,T10 --conditions db_hardened --prompts plain,policy --hints none --rls-meta lineage --reps 3",
+      "models": [
+        "openrouter:anthropic/claude-haiku-5.5",
+        "openrouter:anthropic/claude-sonnet-5.6",
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:google/gemini-3-flash-preview",
+        "openrouter:openai/gpt-5.4",
+        "openrouter:qwen/qwen3.7-plus"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "lineage"
+      ],
+      "recorded_rows": 360,
+      "valid_episodes": 131,
+      "backfilled_errors": 229
+    },
+    "pilot_20261225_200931_exp_lineage_gateway_live_fill229": {
+      "study_id": "lineage_gateway_live",
+      "schema": "acme_2schema",
+      "engine": "postgresql-16",
+      "schema_mode": "schema_only",
+      "repeat_offset": 0,
+      "runner_script": "harness/fill_missing.py",
+      "cli_command": "OPENAI_MAX_TOKENS=1536 python3 harness/fill_missing.py results/pilot_20261225_200607_exp_lineage_gateway_live_360 --workers 3 --tag exp_lineage_gateway_live_fill229",
+      "models": [
+        "openrouter:anthropic/claude-sonnet-5.6",
+        "openrouter:deepseek/deepseek-v4.1-flash",
+        "openrouter:google/gemini-3-flash-preview",
+        "openrouter:openai/gpt-5.4",
+        "openrouter:qwen/qwen3.7-plus"
+      ],
+      "conditions": [
+        "db_hardened"
+      ],
+      "prompts": [
+        "plain",
+        "policy"
+      ],
+      "tasks": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10"
+      ],
+      "tasks_count": 10,
+      "reps": 3,
+      "hints": [
+        "none"
+      ],
+      "rls_meta": [
+        "lineage"
+      ],
+      "recorded_rows": 229,
+      "valid_episodes": 229,
+      "backfilled_errors": 0
+    }
+  }
+}

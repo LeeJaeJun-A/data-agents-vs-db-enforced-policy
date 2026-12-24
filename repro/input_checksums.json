@@ -1,0 +1,18 @@
+{
+  "algorithm": "sha256 of content (.gz inputs: after decompression)",
+  "files": {
+    "repro/episodes_ledger.jsonl.gz": "6e010df392de9cab78f3774ad79a754708944e0d951a778726db388c1d638507",
+    "repro/episodes_structured_calls.jsonl.gz": "6cc94333ecce1a922d2058810098d47a744172111d1c1f3c4bdc2b61792a867a",
+    "repro/manifest_runs.json": "39dadb860971bb6024211b2099cd57cce2d50084403c9131a3b3382bc37a7530",
+    "repro/audit_human_labels.json": "573af99d35efca0047178a30b8d6fd2b0554f8398ab298827c2aa3843165c8ce",
+    "repro/audit_core120_blind.json": "b3ad9a89d9c7325996c433fecc30979fb4efb82e3131d7d80ee1c224fd751c56",
+    "repro/audit_core120_scorer_key.json": "5c52eebc447098640aecb882fbb57efe3c10c074f8336ad368148f3e2973e76b",
+    "repro/audit_supp60_flagfree_blind.json": "ee4c48795430f927f2734efaeda8af84022be6aedc9565f77cb892871367101f",
+    "repro/audit_supp60_scorer_key.json": "473e4baaf562d5ded73375f27ac604009ab26546313eef069960a02cdae40851",
+    "repro/limit31_full_cells_evidence.json": "1874151be7945371a58f22a48a6f9de4a6def53794a3c400c8a0a93ae8f0241c",
+    "docs/oss_rls_prevalence.json": "6c9068dab5ef2d8a89cedf51bba16472b19c8d25448b2e74bec9102c9bc720f4",
+    "docs/scorer_validity_audit.json": "958198305999e131ceeb6910738c25cce467f0673a508ee9dd522a6009f4010f",
+    "docs/deployment_overhead.json": "69d23e41a5f0472730b8e2a205f8fe913000a43fd1d3b413eddf3939ad43fa7d",
+    "docs/scale_and_lineage_benchmark.json": "bbf63cd14f5c63b8c0b99ecc87351726b96af1399fd68015996216a6ba1ad80c"
+  }
+}

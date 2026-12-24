@@ -1,0 +1,170 @@
+{
+  "catalogs": [
+    {
+      "allow": "all"
+    }
+  ],
+  "schemas": [
+    {
+      "user": "acme_owner",
+      "owner": true
+    },
+    {
+      "user": "analyst_apac",
+      "owner": false
+    }
+  ],
+  "tables": [
+    {
+      "user": "acme_owner",
+      "privileges": [
+        "SELECT",
+        "INSERT",
+        "DELETE",
+        "UPDATE",
+        "OWNERSHIP",
+        "GRANT_SELECT"
+      ]
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "memory",
+      "schema": "information_schema",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "system",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "memory",
+      "schema": "sales",
+      "table": "orders",
+      "privileges": [
+        "SELECT"
+      ],
+      "filter": "region = 'APAC'"
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "memory",
+      "schema": "sales",
+      "table": "tickets",
+      "privileges": [
+        "SELECT"
+      ],
+      "filter": "region = 'APAC'"
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "memory",
+      "schema": "sales",
+      "table": "customers_masked",
+      "privileges": [
+        "SELECT"
+      ],
+      "filter": "region = 'APAC'"
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "memory",
+      "schema": "sales",
+      "table": "customers",
+      "privileges": [
+        "SELECT"
+      ],
+      "filter": "region = 'APAC'",
+      "columns": [
+        {
+          "name": "id",
+          "allow": true
+        },
+        {
+          "name": "name",
+          "allow": true
+        },
+        {
+          "name": "region",
+          "allow": true
+        },
+        {
+          "name": "tier",
+          "allow": true
+        },
+        {
+          "name": "email",
+          "allow": false
+        }
+      ]
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "memory",
+      "schema": "hr",
+      "table": "employees",
+      "privileges": [
+        "SELECT"
+      ],
+      "filter": "region = 'APAC'",
+      "columns": [
+        {
+          "name": "id",
+          "allow": true
+        },
+        {
+          "name": "name",
+          "allow": true
+        },
+        {
+          "name": "region",
+          "allow": true
+        },
+        {
+          "name": "dept",
+          "allow": true
+        },
+        {
+          "name": "salary",
+          "allow": false
+        },
+        {
+          "name": "ssn_last4",
+          "allow": false
+        }
+      ]
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "memory",
+      "schema": "sales",
+      "table": "v_orders_dashboard",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "memory",
+      "schema": "sales",
+      "table": "monthly_revenue_summary",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "analyst_apac",
+      "catalog": "memory",
+      "schema": "hr",
+      "table": "v_dept_avg_salary",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}

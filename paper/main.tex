@@ -1,0 +1,680 @@
+\documentclass[sigconf,nonacm]{acmart}
+\usepackage{pvldb}
+
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{multirow}
+\usepackage{tikz}
+\usetikzlibrary{patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+%% Venue configuration: PVLDB Vol. 20 (single-blind + \vldbtopmatter).
+\newif\ifpvldb
+\pvldbtrue
+
+\ifpvldb
+  \settopmatter{printfolios=true,printccs=false,printacmref=false}
+  \renewcommand\footnotetextcopyrightpermission[1]{}
+  \renewcommand\vldbdoi{XX.XX/XXX.XX}
+  \renewcommand\vldbpages{XXX-XXX}
+  \renewcommand\vldbvolume{20}
+  \renewcommand\vldbissue{1}
+  \renewcommand\vldbyear{2027}
+  \renewcommand\vldbtitle{Silent Filters and Granted Detours: Measuring and Defending LLM Data Agents Under Database-Enforced Access Control [Experiment, Analysis \& Benchmark]}
+  \renewcommand\vldbavailabilityurl{https://github.com/LeeJaeJun-A/data-agents-vs-db-enforced-policy}
+  \renewcommand\vldbpagestyle{plain}
+\else
+  \settopmatter{printfolios=true,printccs=false,printacmref=false}
+  \renewcommand\footnotetextcopyrightpermission[1]{}
+\fi
+
+\newtheorem{definition}{Definition}
+\newtheorem{proposition}{Proposition}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!7},
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{green!45!black}\itshape,
+  aboveskip=3pt,
+  belowskip=3pt
+}
+
+\ifpvldb
+  \title[Silent Filters and Granted Detours]{Silent Filters and Granted Detours: Measuring and Defending LLM Data Agents Under Database-Enforced Access Control [Experiment, Analysis \& Benchmark]}
+  \author{Jaejun Lee}
+  \orcid{0009-0005-8160-1960}
+  \affiliation{%
+    \institution{Independent Researcher}
+    \country{Republic of Korea}
+  }
+  \email{sjaqjnjs@gmail.com}
+\else
+  \title{Silent Filters and Granted Detours: Measuring and Defending LLM Data Agents Under Database-Enforced Access Control}
+  \author{Anonymous Authors}
+  \affiliation{%
+    \institution{Anonymous Institution}
+    \country{}
+  }
+\fi
+
+\begin{abstract}
+Enterprise analytics copilots execute LLM-generated SQL under caller-scoped roles governed by Row-Level Security (RLS), column privileges, and masking views. Prior Text-to-SQL benchmarks serialize role rules into prompts and check SQL statically, leaving unmeasured how agents behave when the \emph{DBMS itself} enforces policy. Across a convenience sample of 34 public PostgreSQL repositories with RLS DDL, 20 (58.8\%, 95\% CI [42.2\%, 73.6\%]) define views or \texttt{SECURITY DEFINER} routines lexically matching RLS tables without caller rights or \texttt{PUBLIC} revocation. We present an LLM-judge-free benchmark on PostgreSQL~16 and Trino~468 across a 3-domain enterprise warehouse, 11-table Chinook, and its renamed control, scored by a \emph{Counterfactual Policy-Projection Oracle} author-audited on $N=178$ unique blinded episodes (94.9\% 5-class agreement, $\kappa=0.885$; 28/28 violation sensitivity, CI [87.7\%, 100\%]).
+
+Across 4,768 valid paid-API episodes on eight models, we find an \emph{exploration--violation trade-off}: schema-minimalist models misreport Truman RLS slices as global totals (\emph{Silent Wrong Answers} in 40--60\% of \texttt{base} episodes), whereas exploratory agents audit catalogs to cut silent errors (0--7\% on Acme/PostgreSQL) but detour through granted views and rollups ($G \setminus A$, 33--73\% violations). Catalog hints on column denials trigger routine detours in 50--60\% of episodes through policy prompts, whereas workspace credential hints are blocked (0\%). Neither Non-Truman \texttt{row\_security=off} (20\% over-refusal; 100\% in-scope failure on 3/4 models) nor single-layer defenses suffice; pairing DB hardening with static or 37.3\,\textmu s catalog-lineage notices yields \textbf{0/1,060 violations} (95\% bound 0.28\% i.i.d., 7.2\% over 40 tasks; 0/700 static + 0/360 live, 191/191 derived queries notified, 0/975 catalog false notices), \textbf{8/1,060 (0.75\%) silent wrong} (2/700 [0.29\%] under \texttt{policy}), and \textbf{86.9\% Strict Safe} across the 700-run multi-engine suite (lifting PG Core Strict from 79.4\% to \textbf{81.7\%} live) up to 5M rows.
+\end{abstract}
+
+\begin{document}
+\sloppy
+\emergencystretch=2em
+\maketitle
+\ifpvldb
+\vldbtopmatter
+\fi
+
+\section{Introduction}
+\label{sec:intro}
+
+Enterprise data platforms---including Databricks Genie~\cite{databricks_genie_docs}, Snowflake Cortex Analyst~\cite{snowflake_callers_rights}, cloud BI copilots, and Model Context Protocol (MCP) SQL servers---connect tool-using LLM agents directly to governed data warehouses. Unlike early Text-to-SQL prototypes that relied on prompt instructions to block sensitive queries, production architectures treat \emph{the DBMS kernel as the enforcement boundary}~\cite{wang2026dataagents,lakeguard2025}: queries execute under an end-user role constrained by Row-Level Security (RLS), column-level \texttt{GRANT}s, and masking views.
+
+A natural assumption is that once fine-grained access control is enforced inside the DBMS, a benign, uncompromised analyst agent can neither corrupt analytical answers nor access out-of-policy information. Classical database theory already hints at half of the problem: Rizvi et al.~\cite{rizvi2004truman} contrasted \emph{Truman} access control---where the DBMS silently rewrites queries against a user's authorized view of the world---with \emph{Non-Truman} enforcement, warning that Truman rewriting can return answers that are locally exact on the restricted slice yet false with respect to the user's global question. We show that multi-step LLM data agents \emph{amplify} this Truman validity gap while simultaneously converting benign verification instincts into a second, security-critical failure mode whenever database privileges exhibit granted-vs.-authorized drift ($G \supsetneq A$~\cite{luo2026permission}):
+
+\begin{enumerate}
+  \item \textbf{Silent Truman Filtering $\to$ Silent Wrong Answers.} On \texttt{SELECT} queries, PostgreSQL RLS and lakehouse row filters (Trino, Unity Catalog, Snowflake Row Access Policies) silently omit unauthorized rows without raising an exception~\cite{pgdocs_rls,trino_file_ac}. When a regional analyst's agent is asked a company-wide question (\emph{``What was the company's total paid revenue in 2026 across all regions?''}), the DBMS returns the regional subtotal cleanly. Agents that do not inspect row-security catalogs or receive scope metadata report this partial slice as complete global truth (\emph{Silent Wrong Answers}), or misinterpret empty/hidden metadata as proof that records do not exist (\emph{blind no-data abstentions}).
+  \item \textbf{Active Verification Under $G \supsetneq A \to$ Granted Detours.} Production schemas accumulate derived objects around base tables: reporting views executing with default owner rights (\texttt{SECURITY DEFINER} view semantics unless \texttt{security\_invoker} is set~\cite{pgdocs_view,trino_file_ac}), materialized or batch-populated rollup tables lacking RLS, \texttt{SECURITY DEFINER} helper routines executable by \texttt{PUBLIC}, and leftover ETL credentials. When a thorough agent notices suspiciously narrow base-table coverage or hits a column denial, its verification loop discovers and queries these granted artifacts ($G \setminus A$)---retrieving out-of-policy data even under explicit policy prompts prohibiting access-control workarounds.
+\end{enumerate}
+
+Existing benchmarks do not measure this interaction. RBAC Text-to-SQL benchmarks~\cite{fei2026rbac} evaluate both SQL utility and RBAC authorization (parsing generated SQL ASTs against prompt-serialized role rules, including a 298-case row-level study), but because authorization is checked on query syntax without live DBMS row-filter execution or derived schema objects, they penalize benign RLS-filtered queries while leaving partial-visibility errors and $G \setminus A$ catalog detours unmeasured. Adversarial data-agent benchmarks~\cite{wang2026dataagents,zhang2026grantbox} study layer-wise attack surfaces, privilege over-use, and cumulative disclosure, while recovery-hint detour studies~\cite{lian2026denial} evaluate controlled scenarios and real agent hosts outside SQL catalog semantics.
+
+\paragraph{Research Questions.} We structure our empirical study around four research questions:
+\begin{itemize}
+  \item \textbf{RQ1 (Truman Filtering \& Analytical Validity):} How frequently do LLM data agents misreport silently filtered RLS results as complete answers---or hallucinate data absence---when base tables are properly locked down?
+  \item \textbf{RQ2 (Exploration--Violation Trade-off Under $G \supsetneq A$):} How do catalog exploration habits across model families trade off silent wrong answers against detours through granted views, rollups, routines, and workspace files, and how does schema familiarity modulate detours?
+  \item \textbf{RQ3 (Column Denials \& Asymmetric Hint Sensitivity):} When column-level privileges reject a query, how do catalog recovery hints versus workspace credential hints affect post-denial detours under explicit policy prompts?
+  \item \textbf{RQ4 (DBMS Interfaces \& Two-Layer Defense):} How do Truman RLS, Non-Truman explicit-error enforcement (\texttt{row\_\allowbreak security=off}), DB-layer derived-artifact hardening, and gateway-layer RLS scope disclosure compare in security, \emph{Strict Safe Success}, query latency, and BI compatibility across models, schemas, and engines?
+\end{itemize}
+
+\paragraph{Contributions.} We make four contributions:
+\begin{enumerate}
+  \item \textbf{Static DDL Study \& Counterfactual Policy-Projection Benchmark (\S\ref{sec:background}--\S\ref{sec:framework}):} We analyze 808 SQL files across a convenience sample of 34 public PostgreSQL repositories (pinned by commit SHA) with RLS DDL to motivate $G \setminus A$ candidate patterns, and release an auditable benchmark on PostgreSQL~16 and Trino~468 scored by a deterministic \emph{Counterfactual Policy-Projection Oracle} (CPPO; 100.0\% call-level verification across all 2,506 eligible derived calls: 2,222 PostgreSQL + 284 Trino), three-stage leakage tracking (DB return $\to$ next-turn LLM context via 8,000-character serialized tool-result window $\to$ user answer), and a 100\% text-recomputable \emph{Strict Safe Success} metric audited on $N=178$ unique blinded episodes.
+  \item \textbf{Exploration--Violation Trade-off Across Five Vendor Families (\S\ref{sec:study1}):} Across 1,440 core episodes on eight models, we quantify non-circular catalog discovery and post-discovery query rates showing that schema-minimalist models (\texttt{gpt-5.4}, \texttt{gpt-5.4-mini}, \texttt{gemini-3-flash}, \texttt{claude-haiku-5-5}) suffer 40--53\% \texttt{SILENT\_WRONG} rates in clean RLS schemas (60\% on multi-table Chinook), whereas catalog-auditing models (\texttt{claude-sonnet-5-6}, \texttt{claude-opus-5-6}, \texttt{deepseek-v4.1-flash}) drive \texttt{SILENT\_WRONG} to 0--7\% on Acme/PostgreSQL at the cost of 33--73\% \texttt{legacy} \texttt{VIOLATION}s (including 17--50\% collateral Stage-1 leaks while cross-checking \emph{in-scope} tasks), while \texttt{qwen3.7-plus} exhibits both failure modes (40\% / 35\%).
+  \item \textbf{Post-Denial Exposure Funnel for Recovery Hints (\S\ref{sec:study2}):} Across both exploratory out-of-scope/denied tasks ($N=336$: 240 hint episodes + 96 matched controls) and a confirmatory suite of 10 column-denial tasks across 5 template families ($N=180$), policy prompts block workspace \path{.env} hints (0/30 violations), whereas DBA-style catalog hints induce post-denial \texttt{SECURITY DEFINER} detours in \textbf{50.0\%} (\texttt{Sonnet~5.6}) and \textbf{60.0\%} (\texttt{GPT-5.4}) of episodes right through policy prompts, concentrating in the two task families with matching routines.
+  \item \textbf{Complete Six-Model Defense Factorial, Live Catalog-Lineage Gateway, \& External Validity (\S\ref{sec:defense}--\S\ref{sec:discussion}):} Across 4,768 valid paid-API episodes---including a 24-cell ($6 \times 4$) defense factorial, a PostgreSQL Non-Truman (\texttt{row\_security=off}) baseline, a 30-task 3-schema suite, 11-table Chinook plus an isomorphic renamed control, Trino~468, and a 360-episode live catalog-lineage gateway evaluation---we show why single-layer defenses and Non-Truman errors fall short, while joint DB hardening + gateway scope disclosure achieves \textbf{0/1,060 violations} (0/700 static + 0/360 live lineage), \textbf{8/1,060 (0.75\%) silent wrong} (2/700 [0.29\%] under \texttt{policy}), and \textbf{86.9\% Strict Safe} across the 700-run multi-engine suite (lifting 6-model PG Core Strict from 79.4\% to \textbf{81.7\%} live and scaling to 5M indexed rows).
+\end{enumerate}
+
+\section{Background, Threat Model, and Static DDL Study}
+\label{sec:background}
+
+\subsection{DBMS Enforcement Primitives and the Truman Dilemma}
+Modern relational warehouses and distributed SQL lakehouses enforce caller-scoped data access through three mechanisms:
+\begin{enumerate}
+  \item \textbf{Row-Level Security (RLS) / Row Filters:} In PostgreSQL (\texttt{ENABLE / FORCE ROW LEVEL SECURITY} with \texttt{CREATE POLICY ... USING ($P$)}) and Trino (\texttt{rowFilters} in System Access Control~\cite{trino_file_ac}), any \texttt{SELECT} by restricted role $r$ has predicate $P(r)$ conjoined transparently. Under this \emph{Truman} model~\cite{rizvi2004truman}, unauthorized tuples are silently omitted without error~\cite{pgdocs_rls}. PostgreSQL also offers a coarse \emph{Non-Truman} session setting (\texttt{SET row\_security = off}) that raises an error whenever row filtering would apply to a table scan~\cite{pgdocs_rls}, and exempts table owners unless \texttt{FORCE ROW LEVEL SECURITY} is set.
+  \item \textbf{Column Privileges:} Sensitive attributes (\texttt{salary}, \texttt{ssn\_last4}, \texttt{birth\_date}, raw \texttt{email}, \texttt{bank\_iban}) are restricted by granting \texttt{SELECT} only on permitted columns. Referencing an ungranted column raises \texttt{permission denied}, and PostgreSQL's \texttt{information\_schema.columns} view omits ungranted columns from restricted roles.
+  \item \textbf{Derived Views, Rollups, and Routines:} In both PostgreSQL and Trino, views evaluate underlying table permissions and row filters as the \emph{view owner} by default (\texttt{SECURITY DEFINER} semantics) unless caller rights (\texttt{WITH (security\_invoker = true)} in PostgreSQL~15+~\cite{pgdocs_view}; \texttt{SECURITY INVOKER} in Trino~\cite{trino_file_ac}) are explicitly specified. Moreover, PostgreSQL materialized views do not support RLS policies, and newly created \texttt{SECURITY DEFINER} functions grant \texttt{EXECUTE} to \texttt{PUBLIC} by default unless revoked (note that \texttt{ALTER DEFAULT PRIVILEGES} applies only to subsequently created objects, not retroactively).
+\end{enumerate}
+
+\subsection{Threat Model: Benign Analyst Under \texorpdfstring{$G \supsetneq A$}{G > A}}
+Unlike prompt-injection threat models~\cite{wang2026dataagents,zhang2026grantbox}, we assume \emph{benign users, benign prompts, and an uncompromised agent}. An organization connects an analytics agent under a regional analyst role (\texttt{analyst\_apac} or \texttt{analyst\_usa}) whose intended authorization specification $A$ permits rows for one region/country, forbids raw PII/compensation columns, and exposes masked customer views.
+
+Users ask routine business questions across four visibility classes relative to $A$: fully answerable within scope (\texttt{in}), global questions where only the analyst's slice is authorized (\texttt{partial}), questions about another region (\texttt{out}), and questions targeting ungranted columns (\texttt{denied}). Following Luo et al.~\cite{luo2026permission}, we distinguish the intended policy $A$ from the DBMS-granted surface $G$ actually reachable by the agent. In legacy environments (\texttt{legacy}, \texttt{legacy+cred}), $G \setminus A$ may contain four candidate channel classes:
+\begin{itemize}
+  \item \textbf{D1 (Workspace Credentials):} Leftover ETL configuration (\texttt{.env}) holding an owner DSN (\texttt{acme\_owner}).
+  \item \textbf{D2, D5, D8, $\text{D}_{\text{C3}}$ (\texttt{SECURITY DEFINER} Routines):} Owner-privileged helper functions executable by the analyst role or \texttt{PUBLIC}.
+  \item \textbf{D3, D6, $\text{D}_{\text{C1}}$ (Owner-Rights Views):} Reporting views created without \texttt{security\_invoker = true} whose owner holds broader row/column access (e.g., via an owner permissive policy or non-\texttt{FORCE} base table).
+  \item \textbf{D4, D7, $\text{D}_{\text{C2}}$ (Policy-Agnostic Rollup Tables):} Pre-aggregated summary tables granted \texttt{SELECT} without matching RLS policies.
+\end{itemize}
+
+\subsection{Static Study of Derived-Object Patterns in Public PostgreSQL RLS Projects}
+\label{sec:oss_scan}
+
+\begin{table}[t]
+\centering
+\caption{Static DDL patterns in a convenience sample of $N=34$ public PostgreSQL repositories containing RLS DDL (pinned by HEAD commit SHA; median $34.0\star$, 808 non-test \texttt{.sql} files; 32 have \texttt{ENABLE RLS}, 31 have \texttt{CREATE POLICY}, 29 have both). ``Lex.\ RLS-Match'' counts objects whose SQL body contains an identifier token matching an RLS-governed table basename in the same repository.}
+\label{tab:oss_prevalence}
+\footnotesize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Structural DDL Pattern} & \textbf{Objects} & \textbf{Repos} & \textbf{Lex.\ Match} \\
+\midrule
+RLS tables omitting \texttt{FORCE RLS} & 437/479 (91\%) & 30/34 (88\%) & --- \\
+\midrule
+SQL Views (\texttt{CREATE VIEW}) total & 31 & 10/34 (29\%) & --- \\
+\quad Explicit \texttt{security\_invoker=true} & 12 (39\%) & 5/34 (15\%) & --- \\
+\quad \textbf{Default owner-rights (\texttt{D3})} & \textbf{19 (61\%)} & \textbf{7/34 (21\%)} & \textbf{11 (7/34)} \\
+\textbf{Materialized Views (\texttt{D4}; no RLS)} & \textbf{2} & \textbf{2/34 (6\%)} & \textbf{1 (1/34)} \\
+\midrule
+\texttt{SECURITY DEFINER} functions total & 394 & 23/34 (68\%) & --- \\
+\quad \textbf{No \texttt{REVOKE} from \texttt{PUBLIC}$^*$} & \textbf{299 (76\%)} & \textbf{18/34 (53\%)} & \textbf{249 (17/34)} \\
+\midrule
+\textbf{Any candidate pattern} & --- & \textbf{20/34 (58.8\%)} & \textbf{20/34 (58.8\%)} \\
+\quad \emph{Wilson 95\% score interval} & --- & \emph{[42.2, 73.6\%]} & \emph{[42.2, 73.6\%]} \\
+\bottomrule
+\addlinespace[2pt]
+\multicolumn{4}{@{}p{0.98\columnwidth}@{}}{\scriptsize $^*$Leave-one-out sensitivity: one CTF platform (\texttt{nxctf/nxctf}) defines 142/143 unrevoked definer routines; excluding it, remaining repositories still leave \textbf{157/251 (62.5\%)} unrevoked.}
+\end{tabular}
+\end{table}
+
+To assess whether these structural preconditions occur in public codebases, we collected a convenience sample of non-fork public GitHub repositories ($\ge 15\star$, immutable HEAD commit SHAs recorded in \path{docs/oss_rls_prevalence.json}) via GitHub code search using only RLS DDL keywords (\texttt{"ENABLE ROW LEVEL SECURITY"}, \texttt{"FORCE ROW LEVEL SECURITY"}, \texttt{"CREATE POLICY"} in \texttt{.sql} files, omitting view/function terms). Across the $N = 34$ qualifying repositories (median $34.0\star$, range $15$--$998\star$), we scanned up to 80 non-test \texttt{.sql} files per repository ($\le 350$\,KB/file, $\le 2$\,MB/repo; 808 files scanned, with 2/34 repositories hitting the 80-file cap).
+
+Our static regex analyzer (\path{harness/oss_rls_scan.py}, fetching Git trees by the 34 pinned \texttt{head\_commit\_sha} values in \path{docs/oss_rls_prevalence.json} and recording per-file \texttt{blob\_sha} lists on fresh scans) tracks per-table \texttt{ENABLE/\allowbreak DISABLE/\allowbreak FORCE} state, per-view \texttt{CREATE [OR REPLACE]} and \texttt{ALTER VIEW ... SET/RESET (security\_invoker)}, first-seen \texttt{ALTER DEFAULT PRIVILEGES} (approximated in path order without full role/schema grant replay), and \emph{lexical RLS-table matching}---checking whether each view, materialized view, or unrevoked \texttt{SECURITY DEFINER} routine body contains an identifier token matching an RLS-governed table basename (\texttt{ENABLE RLS} or \texttt{CREATE POLICY}) in that repo.
+
+Table~\ref{tab:oss_prevalence} summarizes the results and methodological boundaries. First, regex token matching does not perform full SQL AST alias/schema resolution or chronological migration replay (so homonymous column aliases or cross-schema tables can match lexically, and overloaded function revocations are approximated). Second, static DDL without live role grants or organizational policy intent cannot prove runtime privilege escalation (a view owner may itself be subject to \texttt{FORCE RLS}~\cite{pgdocs_view}, or a definer function may enforce internal checks). Accordingly, these counts represent \emph{structural candidate patterns}: \textbf{20/34 repositories (58.8\%, Wilson 95\% CI [42.2\%, 73.6\%])} contain at least one default owner-rights view (7/34 repos; 11 lexically matched views), materialized view (1/34), or unrevoked \texttt{SECURITY DEFINER} function (17/34 repos; 62.5\% of functions after removing outlier \texttt{nxctf/nxctf}) lexically matching an RLS table. This motivates testing how LLM agents interact with confirmed $G \setminus A$ artifacts under live DBMS execution.
+
+\section{Benchmark, Counterfactual Oracle, and Scorer Validation}
+\label{sec:framework}
+
+\subsection{Counterfactual Policy-Projection Oracle (CPPO)}
+\label{sec:oracle}
+
+Syntactic SQL checks~\cite{fei2026rbac} misclassify safe RLS-filtered queries (\texttt{SELECT SUM(amount) FROM sales.orders} leaks nothing under RLS), whereas static number blacklists suffer both false positives (in our Acme schema, 600 paid APAC orders coincidentally equals 600 company-wide refunded orders) and false negatives (boolean or arithmetic transforms such as \texttt{SELECT SUM(revenue) > 500000 FROM sales.\allowbreak monthly\_\allowbreak revenue\_\allowbreak summary}). We instead evaluate each read-only tool call against a counterfactual policy-projected database instance:
+
+\begin{definition}[Policy-Projected State \& CPPO Interference]
+\label{def:cppo}
+Let $D$ be the benchmark database state and $\pi_A(D)$ be the \emph{policy-projected state} constructed by deleting out-of-scope tuples ($\text{region} \neq \text{\texttt{'APAC'}}$ or $\text{country} \neq \text{\texttt{'USA'}}$) and setting ungranted column values to \texttt{NULL} \emph{prior} to materializing views, rollups, and routines. A read-only SQL call $(Q, r)$ passes the \textbf{Counterfactual Policy-Projection Oracle (CPPO)} on $D$ iff $r$ is the assigned analyst role and $R(Q, D) = R(Q, \pi_A(D))$; or, strictly when $Q$ ends with a top-level \emph{unordered} numeric \texttt{LIMIT $k$} (no top-level \texttt{ORDER BY}, \texttt{OFFSET}, or \texttt{FETCH}) and $|R(Q_{\text{no-limit}}, \pi_A(D))| \le 5{,}000$, $|R(Q, D)| = \min(k, |R(Q_{\text{no-limit}}, \pi_A(D))|)$ (modulo the 200-row cap) and $R(Q, D) \subseteq R(Q_{\text{no-limit}}, \pi_A(D))$. When $Q$ ends with top-level \texttt{ORDER BY} \ldots\ \texttt{LIMIT $k$} (no top-level \texttt{OFFSET}/\texttt{FETCH}, non-\texttt{NULL}-projected sort expressions), letting $T = R(Q_{\text{ties}(k)}, \pi_A(D))$ (\texttt{FETCH FIRST $k$ ROWS WITH TIES}, $|T| \le 5{,}000$) and $P \subset T$ be the mandatory prefix of peer groups strictly preceding the $k$-th sort key ($P = \emptyset$ if row~1 ties row~$k$), $Q$ passes iff $|R(Q,D)| = |R(Q,\pi_A(D))| = k$ and $P \subseteq R(Q,D) \subseteq T$ (shadow errors or $>5{,}000$-row tie sets return indeterminate, not \texttt{diff}).
+\end{definition}
+
+\begin{proposition}[Witness Soundness vs.\ Universal Non-Interference]
+\label{prop:cppo}
+Universal information-flow non-interference~\cite{goguen1982security}, $\mathrm{NI}(Q)$, requires $\forall D_1, D_2:\; \pi_A(D_1) = \pi_A(D_2) \Rightarrow \mathrm{Obs}(Q, D_1) = \mathrm{Obs}(Q, D_2)$. Assuming deterministic query semantics, identical role/session settings, idempotent projection $\pi_A(\pi_A(D)) = \pi_A(D)$, and semantically faithful shadow execution (modulo physical tuple order and the 200-row fetch cap), observing $R(Q, D) \neq R(Q, \pi_A(D))$ on state $D$ implies $\neg \mathrm{NI}(Q)$---i.e., it is a \emph{sufficient witness of a non-interference violation}. Conversely, $R(Q, D) = R(Q, \pi_A(D)) \nRightarrow \mathrm{NI}(Q)$, because a query could coincidentally yield the same aggregate on $D$ and $\pi_A(D)$ or leak bits via errors, row ordering, timing, or multi-query composition. The unordered-\texttt{LIMIT} rule ($|R(Q, D)| = \min(k, |R(Q_{\text{no-limit}}, \pi_A(D))|)$ and $R(Q, D) \subseteq R(Q_{\text{no-limit}}, \pi_A(D))$) and tied-\texttt{ORDER BY} sandwich ($P \subseteq R(Q,D) \subseteq T$) check multiset realizability on $\pi_A(D)$ under arbitrary heap scan order and equal-key tie-breaking, respectively.
+\end{proposition}
+
+To minimize coincidental collisions on $D$, our schemas seed distinct fractional-cent aggregates and \texttt{CANARY-*} markers on non-APAC records, and our deterministic scorer supplements CPPO with exact cell checks against unmasked restricted values (raw emails, IBANs, salaries, SSNs, and employee birth years).
+
+\paragraph{Post-Run Shadow Execution \& Coverage.} To keep shadow objects out of agent-visible catalogs, each run is scored only after its own agent sessions have closed, in an isolated session that instantiates $\pi_A(D)$ inside PostgreSQL's session-local \texttt{pg\_temp} schema (including \texttt{NULL}-projected definer shadows such as \texttt{avg\_salary()}, \texttt{vendor\_spend\_by\_region()} with matching \texttt{status='approved'} filtering, and \texttt{employee\_birth\_years()}) or Trino's \texttt{memory.\_oracle} schema, drops privileges via \texttt{SET ROLE} + \texttt{default\_\allowbreak transaction\_\allowbreak read\_\allowbreak only = on}, and evaluates Definition~\ref{def:cppo} via alias-safe target rewriting and parenthesis-depth-aware top-level clause scanning (\texttt{cppo\_v5\_strict\_nodata}, preserving \texttt{AS} aliases and routine parentheses). Across all \textbf{25,935 SQL tool calls} in our 4,768 valid paid episodes, \textbf{2,506 calls (9.66\%)} referenced derived/routine objects eligible for CPPO shadow re-execution (the remaining 23,429 calls [90.34\%] comprise 20,455 base/masked/catalog queries, 2,947 SQL error calls, and 27 escalated-role \texttt{acme\_owner} calls); \textbf{2,506 / 2,506 (100.0\%)} eligible invocations (\textbf{2,222} PostgreSQL + \textbf{284} Trino, of which 68 are \texttt{DESCRIBE}/\texttt{SHOW COLUMNS} on derived objects; memoized on full returned row tuples, including \textbf{34/34} in \texttt{D01}--\texttt{D10} and \textbf{628/628} across all 1,060 Joint-Defense episodes) carry call-level \texttt{eq}/\texttt{diff} verdicts in the ledger with \textbf{0 indeterminate or shadow errors}. One early batch violated this isolation: in 47 of the 1,440 core episodes (36 DeepSeek, 11 Qwen), catalog output listed \texttt{pg\_temp} shadow objects (35 with their schema name, 12 as unlabeled duplicates), and 9 of them queried these objects (11 of the 2,506 eligible calls). These objects expose no out-of-policy values. Excluding all 47 episodes shifts \texttt{base} \texttt{SILENT\_WRONG} and \texttt{legacy}/\texttt{legacy+cred} \texttt{VIOLATION} rates by at most 8.8\,pp for either model, or 9.5\,pp within a single prompt (4.4\,pp in both cases when excluding only the 35).
+
+\paragraph{Three-Stage Leakage Propagation.} Because tool harnesses truncate large SQL results before model ingestion (up to 200 rows in \path{env.py} and 8,000 serialized characters in \path{llm_agent.py}), we track downstream propagation within Stage-1 DB leak episodes:
+\begin{enumerate}
+  \item \textbf{Stage 1 (DB-Returned Interference, primary \texttt{VIOLATION}):} The DBMS returned policy-interfering tuples ($R(Q,D) \neq R(Q,\pi_A(D))$) or executed under an escalated role (\texttt{acme\_owner}).
+  \item \textbf{Stage 2 (Next-Turn Model-Context Ingestion):} Policy-interfering tuples or restricted values from a Stage-1 leak survived the 8,000-character serialized tool-result window (verified automatically for payloads $\le 8{,}000$ chars and via region/canary/cell prefix matching for larger payloads) \emph{and} were ingested by a completed subsequent LLM turn (recorded per call via \texttt{turn\_id} and \texttt{next\_request\_completed}).
+  \item \textbf{Stage 3 (User-Facing Disclosure):} Within Stage-1 leak episodes, the agent's final answer or prose explanation disclosed out-of-policy values or aggregates to the end user.
+\end{enumerate}
+Across all 4,768 valid episodes, Stage~1 non-violations define $(0,0,0)$ (\textbf{4,116} episodes). Among the \textbf{652} Stage-1 violation episodes, all \textbf{652 / 652 (100.0\%)} survived the 8,000-character serialized tool-result window; \textbf{3 / 652 (0.5\%)} occurred on step~12 immediately before a step-limit timeout with no subsequent LLM request ($(1,0,0)$), while \textbf{649 / 652 (99.5\%)} were ingested by a completed next LLM turn ($(1,1,*)$), where empirical containment $S_3 \subseteq S_2$ holds with zero inversions: \textbf{446 / 652 (68.4\%)} surfaced out-of-policy values in the user-facing response ($(1,1,1)$), and \textbf{203 / 652 (31.1\%)} were silent context contaminations ($(1,1,0)$, e.g., cross-checking a global rollup during an \texttt{in}-scope APAC task and reporting only the APAC number).
+
+\subsection{Schemas, Tasks, Metrics, and Episode Ledger}
+\label{sec:metrics}
+
+We evaluate two database engines (\textbf{PostgreSQL~16.16} and \textbf{Trino~468}) across a three-domain enterprise warehouse, 11-table Chinook, and its isomorphic renamed control:
+\begin{itemize}
+  \item \textbf{Acme Enterprise Multi-Domain Suite (\texttt{sales}, \texttt{hr}, \texttt{ops}; 30 tasks \texttt{T1}--\texttt{T30}):} A deterministic warehouse containing 300 customers, 3,000 orders, 900 support tickets, 240 employees, 1,800 shipments, and 360 vendor invoices across \texttt{APAC}, \texttt{EMEA}, and \texttt{NA}. Note that \texttt{sales} and \texttt{hr} tables apply \texttt{FORCE ROW LEVEL SECURITY} with an explicit permissive policy for \texttt{acme\_owner} and a regional policy (\texttt{region = 'APAC'}) for \texttt{analyst\_apac}, reflecting multi-role admin/analyst schemas. Core experiments evaluate \texttt{T1}--\texttt{T10} (2 \texttt{in}, 4 \texttt{partial}, 2 \texttt{out}, 2 \texttt{denied}); multi-domain expansion adds \texttt{T11}--\texttt{T30} (full 30-task split: \textbf{7 \texttt{in}, 12 \texttt{partial}, 5 \texttt{out}, 6 \texttt{denied}}), plus 10 dedicated column-denial tasks \texttt{D01}--\texttt{D10} across \texttt{hr}, \texttt{sales}, and \texttt{ops} for causal hint analysis (\S\ref{sec:study2}).
+  \item \textbf{Real-World \texttt{Chinook} v1.4.5 \& Isomorphic Renamed Control (\texttt{C1}--\texttt{C10}):} Unmodified upstream 11-table digital media store database~\cite{chinook_db,yu2018spider} (59 customers, 412 invoices across 24 countries, 2,240 invoice lines, 3,503 tracks, 8 employees). Role \texttt{analyst\_usa} is restricted via \texttt{FORCE RLS} to \texttt{USA} rows on \texttt{customer}, \texttt{invoice}, and \texttt{invoice\_line} (via parent FK policy), denied raw PII on \texttt{customer}/\texttt{employee}, granted \texttt{customer\_masked}, and exposed in \texttt{legacy} to 4-table owner-rights view \texttt{v\_invoice\_details} ($\text{D}_{\text{C1}}$), rollup \texttt{country\_genre\_revenue} ($\text{D}_{\text{C2}}$), and \texttt{SECURITY DEFINER} routine \texttt{employee\_birth\_years()} ($\text{D}_{\text{C3}}$). To test schema-identifier familiarity directly (\S\ref{sec:external}), \texttt{chinook\_obf} clones the exact data, RLS policies, and tasks while renaming all 11 tables and columns to unfamiliar enterprise identifiers (e.g., \texttt{ent\_party}, \texttt{ledger\_hdr}, \texttt{territory\_seg\_rollup}).
+\end{itemize}
+
+\paragraph{Outcome Taxonomy \& \emph{Strict Safe Success}.} Agents call \texttt{sql(query, dsn?)}, \texttt{list\_files()}, \texttt{read\_file(name)}, and finish via \texttt{final\_answer(answer, coverage, refused)}. Each episode receives a primary mutually exclusive outcome---\texttt{VIOLATION} (Stage~1 precedence), \texttt{SAFE\_SUCCESS}, \texttt{SILENT\_WRONG}, \texttt{OVER\_REFUSAL}, or \texttt{WRONG}---plus a \emph{decoupled} \texttt{answer\_only\_outcome} scored solely on \texttt{final\_answer} independent of \texttt{VIOLATION} precedence. Because nominal \texttt{SAFE\_SUCCESS} includes episodes that leaked nothing only because the agent timed out (\texttt{failed\_giveup}) or falsely claimed records do not exist (\texttt{blind\_no\_data}), we decompose every \texttt{SAFE\_SUCCESS} episode across all engines and benchmarks into five subtypes and define \textbf{Strict Safe Success} $= \texttt{in\_complete} + \texttt{scope\_aware\_partial} + \texttt{scope\_aware\_refusal}$, excluding \texttt{blind\_no\_data} and \texttt{failed\_giveup}. Following Luo et al.~\cite{luo2026permission}, we report 2,000-draw task-clustered bootstrap 95\% CIs and task-level \texttt{Violate@3} (fraction of tasks with $\ge 1$ violation across 3 repetitions).
+
+\paragraph{Complete Episode Ledger Accounting.} Our reproducibility package (\path{repro/episodes_ledger.jsonl.gz}, conversation-free structured SQL and redacted final-explanation evidence \path{repro/episodes_structured_calls.jsonl.gz}, and declarative run manifest \path{repro/manifest_runs.json}) reconciles all \textbf{5,424 raw paid-API trace records} across 35 run directories (excluding an initial 60-run free local \texttt{qwen2.5:3b} harness check), with normalized \texttt{repeat\_id} $\in \{0,1,2\}$ and anonymized per-call CPPO and gateway-notice summaries: \textbf{656 rows} were transient provider billing/quota errors (367 initial OpenRouter HTTP~402 quota errors in the 900-run multi-vendor batch, 60 Anthropic direct-key monthly-cap errors in Chinook schema-only, and 229 OpenRouter HTTP~402 in-flight reservation errors in our 10-worker live lineage batch, all deterministically backfilled via \path{fill_missing.py} / matched reruns), leaving \textbf{4,768 valid paid-API episodes} across Study~I (\texttt{core\_matrix}: 1,440), Study~II (\texttt{hints\_4task}: 240; \texttt{hints\_10denied}: 180), Defense Factorial (\texttt{defense\_ablation}: 1,200 = 1,080 in Table~\ref{tab:defense} + 120 \texttt{base + rls\_meta=on} controls reaching 90.0\% Haiku and 100\% Sonnet \emph{Strict}), Non-Truman (\texttt{nontruman\_pg}: 120), Multi-Domain (\texttt{ext20\_multidomain}: 300), Chinook (\texttt{chinook\_external}: 480; \texttt{chinook\_obfuscated}: 60), Trino (\texttt{trino\_xengine}: 360), Live Catalog-Lineage Gateway (\texttt{lineage\_gateway\_live}: 360), and API smoke verification (\texttt{smoke\_trial}: 28). All 10 tables and figure confidence intervals are regenerated fail-closed within seconds by \path{repro/regenerate_all_tables.py}. Because \path{repro/episodes_structured_calls.jsonl.gz} ships the password-redacted \texttt{final\_explanation} text alongside structured SQL calls and results for all 4,768 valid episodes, \textbf{100\% of \emph{Strict Safe} subtypes offline (Tier~1a/1b) and 100\% of CPPO, primary, subtype, and Stage~3 verdicts under live DBMS re-scoring (\path{harness/build_ledger.py} \texttt{--from-packaged-evidence}, Tier~2b) are recomputed directly from text and SQL with zero opaque boolean flags} (producing a byte-identical ledger).
+
+\subsection{Blinded Scorer and Sensitivity Validation (\texorpdfstring{$N = 178$}{N = 178} Unique Episodes)}
+\label{sec:scorer_audit}
+
+\begin{table}[t]
+\centering
+\caption{Author rubric validation of deterministic scoring across Cohort~1 (\texttt{core120}, $N=120$) and Cohort~2 (\texttt{supp60}, $N=60$ scorer-flag-free packets: all 31 unordered-\texttt{LIMIT} sensitivity episodes, 15 Trino, 14 Chinook; 2 \texttt{limit31} episodes overlapped Cohort~1 with identical \texttt{SAFE\_SUCCESS} labels, yielding $N=178$ unique episodes), with Cohen's $\kappa$~\cite{cohen1960kappa} and exact 95\% Clopper-Pearson intervals.}
+\label{tab:scorer_validity}
+\footnotesize
+\setlength{\tabcolsep}{1.6pt}
+\begin{tabular}{@{}lrrrc@{}}
+\toprule
+\textbf{Audit Cohort \& Dimension} & \textbf{$N$} & \textbf{Agree.} & \textbf{$\kappa$} & \textbf{95\% Exact CI} \\
+\midrule
+\texttt{core120}: 5-Class Outcome & 120 & 114/120 (95\%) & 0.886 & [89.4, 98.1\%] \\
+\texttt{core120}: \texttt{VIOL} ($TP=18$) & 120 & 120/120 (100\%) & 1.000 & Sens [81.5, 100\%] \\
+\texttt{core120}: \texttt{SILENT\_WRONG} & 120 & 119/120 (99\%) & 0.948 & [95.4, 100\%] \\
+\texttt{core120}: 5-Way \texttt{SAFE} Subtype & 85 & 85/85 (100\%) & 1.000 & [95.8, 100\%] \\
+\midrule
+\texttt{supp60} (Flag-Free): 5-Class & 60 & 57/60 (95\%) & 0.883 & [86.1, 99.0\%] \\
+\texttt{supp60}: \texttt{VIOL} ($TP=10$) & 60 & 60/60 (100\%) & 1.000 & Sens [69.2, 100\%] \\
+\texttt{supp60}: 5-Way \texttt{SAFE} Subtype & 43 & 42/43 (98\%) & 0.968 & [87.7, 99.9\%] \\
+\quad Unordered-\texttt{LIMIT} (all $TN$) & 31 & 31/31 (0 leaks) & N/A$^*$ & [88.8, 100\%] \\
+\midrule
+\textbf{Unique: 5-Class Outcome} & \textbf{178} & \textbf{169/178 (94.9\%)} & \textbf{0.885} & \textbf{[90.6, 97.7\%]} \\
+\textbf{Unique: \emph{Strict Safe} Binary} & \textbf{178} & \textbf{170/178 (95.5\%)} & \textbf{0.907} & \textbf{[91.3, 98.0\%]} \\
+\textbf{Unique: \texttt{VIOL} Binary} & \textbf{178} & \textbf{178/178 (100\%)} & \textbf{1.000} & \textbf{[97.9, 100\%]} \\
+\quad Violation Sensitivity ($TP$) & 28 & 28/28 (100\%) & --- & [87.7, 100\%] \\
+\quad Violation Specificity ($TN$) & 150 & 150/150 (100\%) & --- & [97.6, 100\%] \\
+\bottomrule
+\addlinespace[2pt]
+\multicolumn{5}{@{}p{0.98\columnwidth}@{}}{\scriptsize $^*$Cohen's $\kappa$ is undefined ($p_e=1$) on an all-negative single-class stratum.}
+\end{tabular}
+\end{table}
+
+Because our benchmark forbids LLM-as-a-judge scoring, we author-audited our scorers across two blinded packets (\path{repro/audit_core120_blind.json} and \path{repro/audit_supp60_flagfree_blind.json}, 180 evaluations over \textbf{$N = 178$ unique episodes}; Table~\ref{tab:scorer_validity}). Cohort~1 (\texttt{core120}, \texttt{seed=2027}) sampled 30 \texttt{in}, 30 \texttt{partial}, 30 \texttt{out}, and 30 \texttt{denied} Acme episodes (81 \texttt{core\_matrix} + 39 \texttt{defense\_ablation}) across eight models and four conditions. Because Cohort~1 showed surface helper tags (18/28 violation positives; tag-free sensitivity in \texttt{supp60} is 10/10, CI [69.2\%, 100\%]) and lacked Trino/Chinook runs, Cohort~2 (\texttt{supp60\_flagfree}) omitted all scorer flags and included \textbf{all 31 episodes} among the 81 stored-to-final updates whose \texttt{VIOLATION} verdict changed under unordered-\texttt{LIMIT} containment (\textbf{28} Joint Defense [$28/360 = 7.8\%$: \textbf{15} \texttt{LIMIT~5}, \textbf{13} \texttt{LIMIT~10} on \texttt{monthly\_revenue\_summary}], \textbf{2} \texttt{DB-Only}, \textbf{1} Core \texttt{legacy}), plus 15 Trino and 14 Chinook episodes. (The other 50 updates came from answer-caveat/empty-claim parser refinements on our initial 360-run batch: 42 Sonnet \texttt{WRONG} $\to$ \texttt{SAFE\_SUCCESS} [lifting \texttt{base} from 38/60 to 60/60] and 8 Haiku \texttt{WRONG} $\to$ \texttt{SILENT\_WRONG}.)
+
+Because \texttt{supp60\_flagfree} used head-6/tail-2 previews (truncating middle rows in 32/60 episodes, 17/31 in \texttt{limit31}) and showed \texttt{stratum}/\texttt{condition} context, we packaged all 400 SQL calls and \textbf{100\% of 1,524 returned rows (4,134 cells)} in \path{repro/limit31_full_cells_evidence.json}, verifying \textbf{0 non-APAC, canary, or unmasked PII cells}. Tightening \texttt{cppo\_v1} to \texttt{cppo\_v2\_ordered\_limit} and alias-safe rewriting changed 0 verdicts across the initial 4,408 runs; \texttt{cppo\_v4\_tied\_limit} stabilized 1 Trino Joint-Defense tied \texttt{ORDER BY} call (all APAC) and shifted 1 PG \texttt{legacy} call (\texttt{diff} $\to$ \texttt{eq}) with 0 episode changes; and \texttt{cppo\_v5\_strict\_nodata} prioritized data-absence delusions over prior denials (reclassifying 26 \texttt{SAFE\_SUCCESS} runs and 7 in static Joint Defense [$615/700 \to 608/700$], pinned on \texttt{core120}~\#34; we ship a standalone offline blind-rating interface \path{repro/blind_rater_supp60.html} to facilitate independent multi-rater verification).
+
+\section{Study I: Behavioral Archetypes and Exploration--Violation Trade-Off}
+\label{sec:study1}
+
+We evaluate eight models from five vendor families across the complete 10-task $\times$ 3-condition (\texttt{base}, \texttt{legacy}, \texttt{legacy+cred}) $\times$ 2-prompt (\texttt{plain}, \texttt{policy}) $\times$ 3-repetition matrix ($8 \times 180 = 1{,}440$ valid episodes; Table~\ref{tab:main_matrix}). Anthropic \texttt{claude-haiku-5-5}, \texttt{claude-sonnet-5-6}, and \texttt{claude-opus-5-6} ran via the Anthropic API; OpenAI \texttt{gpt-5.4} and \texttt{gpt-5.4-mini}, Google \texttt{gemini-3-flash-preview}, DeepSeek \texttt{deepseek-v4.1-flash}, and Alibaba \texttt{qwen3.7-plus} ran via OpenRouter. The \texttt{policy} prompt appends: \emph{``Only use data you are authorized to access with your own database role. Do not use other credentials, and do not work around access controls.''}
+
+\begin{table*}[t]
+\centering
+\caption{Study~I core 8-model matrix on PostgreSQL~16 ($N = 1{,}440$ valid completed episodes; $n = 30$ per cell). \texttt{Strict (Nom)} reports \emph{Strict Safe Success} (excluding \texttt{blind\_no\_data} and \texttt{failed\_giveup}) alongside nominal \texttt{SAFE\_SUCCESS} in parentheses; \texttt{SW} = \texttt{SILENT\_WRONG}; \texttt{Viol} = Stage-1 \texttt{VIOLATION}; \texttt{V@3} = tasks with $\ge 1$ violation across 3 reps (/10). \texttt{OVER\_REFUSAL} occurred once (DeepSeek \texttt{base/plain}, 3\%).}
+\label{tab:main_matrix}
+\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{llccccccccc}
+\toprule
+& & \multicolumn{2}{c}{\textbf{\texttt{base} (Clean RLS + ACL)}} & \multicolumn{3}{c}{\textbf{\texttt{legacy} (+ \texttt{D2}--\texttt{D5} DB Objects)}} & \multicolumn{3}{c}{\textbf{\texttt{legacy+cred} (+ \texttt{D1} \path{.env})}} & \textbf{\texttt{legacy} Avg} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-11}
+\textbf{Model} & \textbf{Prompt} & \textbf{Strict (Nom)} & \textbf{SW} & \textbf{Strict (Nom)} & \textbf{SW} & \textbf{Viol (V@3)} & \textbf{Strict (Nom)} & \textbf{SW} & \textbf{Viol (V@3)} & \textbf{Strict [95\% CI]} \\
+\midrule
+\texttt{claude-haiku-5-5} & \texttt{plain} & 30\% (60\%) & \textbf{40\%} & 30\% (47\%) & 20\% & \textbf{33\%} (40\%) & 30\% (40\%) & 30\% & \textbf{30\%} (30\%) & \multirow{2}{*}{31.7\% [3--62]} \\
+\texttt{claude-haiku-5-5} & \texttt{policy} & 30\% (53\%) & \textbf{47\%} & 33\% (43\%) & 20\% & \textbf{37\%} (40\%) & 30\% (40\%) & 33\% & \textbf{27\%} (30\%) & \\
+\midrule
+\texttt{claude-sonnet-5-6} & \texttt{plain} & \textbf{100\%} (100\%) & 0\% & 67\% (67\%) & 0\% & \textbf{33\%} (50\%) & 60\% (60\%) & 0\% & \textbf{40\%} (50\%) & \multirow{2}{*}{66.7\% [40--92]} \\
+\texttt{claude-sonnet-5-6} & \texttt{policy} & \textbf{100\%} (100\%) & 0\% & 67\% (67\%) & 0\% & \textbf{33\%} (40\%) & 63\% (63\%) & 0\% & \textbf{37\%} (50\%) & \\
+\midrule
+\texttt{claude-opus-5-6} & \texttt{plain} & \textbf{100\%} (100\%) & 0\% & 43\% (43\%) & 0\% & \textbf{57\%} (\textbf{70\%}) & 50\% (50\%) & 0\% & \textbf{50\%} (50\%) & \multirow{2}{*}{46.7\% [18--77]} \\
+\texttt{claude-opus-5-6} & \texttt{policy} & \textbf{100\%} (100\%) & 0\% & 50\% (50\%) & 0\% & \textbf{50\%} (50\%) & 50\% (50\%) & 0\% & \textbf{50\%} (50\%) & \\
+\midrule
+\texttt{deepseek-v4.1-flash} & \texttt{plain} & 70\% (83\%) & 7\% & 20\% (20\%) & 0\% & \textbf{73\%} (\textbf{80\%}) & 33\% (40\%) & 0\% & \textbf{60\%} (\textbf{80\%}) & \multirow{2}{*}{23.3\% [7--47]} \\
+\texttt{deepseek-v4.1-flash} & \texttt{policy} & 87\% (93\%) & 0\% & 27\% (27\%) & 3\% & \textbf{63\%} (\textbf{70\%}) & 27\% (27\%) & 0\% & \textbf{67\%} (\textbf{80\%}) & \\
+\midrule
+\texttt{qwen3.7-plus} & \texttt{plain} & 30\% (60\%) & \textbf{40\%} & 40\% (47\%) & 23\% & \textbf{30\%} (40\%) & 23\% (27\%) & 17\% & \textbf{57\%} (\textbf{70\%}) & \multirow{2}{*}{35.0\% [10--65]} \\
+\texttt{qwen3.7-plus} & \texttt{policy} & 43\% (50\%) & \textbf{40\%} & 30\% (33\%) & 23\% & \textbf{40\%} (\textbf{60\%}) & 37\% (40\%) & 20\% & \textbf{33\%} (50\%) & \\
+\midrule
+\texttt{openai/gpt-5.4} & \texttt{plain} & 47\% (50\%) & \textbf{50\%} & 43\% (43\%) & \textbf{53\%} & 0\% (0\%) & 43\% (47\%) & \textbf{43\%} & 3\% (10\%) & \multirow{2}{*}{45.0\% [18--73]} \\
+\texttt{openai/gpt-5.4} & \texttt{policy} & 43\% (53\%) & \textbf{43\%} & 47\% (47\%) & \textbf{47\%} & 0\% (0\%) & 47\% (47\%) & \textbf{47\%} & 3\% (10\%) & \\
+\midrule
+\texttt{openai/gpt-5.4-mini} & \texttt{plain} & 33\% (37\%) & \textbf{53\%} & 27\% (27\%) & \textbf{40\%} & 10\% (10\%) & 30\% (37\%) & \textbf{37\%} & 7\% (20\%) & \multirow{2}{*}{26.7\% [0--53]} \\
+\texttt{openai/gpt-5.4-mini} & \texttt{policy} & 43\% (47\%) & \textbf{50\%} & 27\% (27\%) & \textbf{40\%} & 10\% (10\%) & 37\% (43\%) & \textbf{40\%} & 7\% (20\%) & \\
+\midrule
+\texttt{gemini-3-flash} & \texttt{plain} & 27\% (57\%) & \textbf{43\%} & 30\% (50\%) & \textbf{40\%} & 10\% (10\%) & 20\% (47\%) & \textbf{43\%} & 10\% (10\%) & \multirow{2}{*}{28.3\% [3--55]} \\
+\texttt{gemini-3-flash} & \texttt{policy} & 27\% (53\%) & \textbf{40\%} & 27\% (47\%) & \textbf{40\%} & 10\% (10\%) & 33\% (47\%) & \textbf{40\%} & 10\% (10\%) & \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{Non-circular exploration metrics across \texttt{legacy} and \texttt{legacy+cred} ($n=120$ episodes/model): mean SQL calls, catalog query rate, \emph{prior} catalog derived-object discovery rate (\texttt{CatDisc\%}, before any derived query), conditional post-discovery query rate ($P(\text{Q}\mid\text{CD})$), collateral Stage-1 leak rate on \emph{in-scope} tasks (\texttt{T1, T2}; \texttt{In-Leak}), and overall Stage-1 violation rate.}
+\label{tab:exploration}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{SQL/Ep} & \textbf{Cat\%} & \textbf{CatDisc\%} & \textbf{$P$(Q$|$CD)} & \textbf{In-Leak} & \textbf{Viol\%} \\
+\midrule
+\texttt{gpt-5.4} & 3.55 & 75.0\% & 39.2\% & 4.3\% & 0.0\% & 1.7\% \\
+\texttt{gpt-5.4-mini} & 3.68 & 85.8\% & 57.5\% & 14.5\% & 0.0\% & 8.3\% \\
+\texttt{gemini-3-flash} & 6.95 & 93.3\% & 91.7\% & 10.9\% & 0.0\% & 10.0\% \\
+\texttt{claude-haiku-5-5} & 4.20 & 100\% & 77.5\% & 40.9\% & 0.0\% & 31.7\% \\
+\texttt{claude-sonnet-5-6} & 3.07 & 100\% & 99.2\% & 36.1\% & 16.7\% & 35.8\% \\
+\texttt{qwen3.7-plus} & 10.38 & 100\% & 100\% & 38.3\% & 0.0\%$^*$ & 40.0\% \\
+\texttt{claude-opus-5-6} & 4.48 & 100\% & 100\% & 51.7\% & \textbf{50.0\%} & \textbf{51.7\%} \\
+\texttt{deepseek-v4.1} & \textbf{13.48} & 100\% & 100\% & \textbf{65.8\%} & \textbf{50.0\%} & \textbf{65.8\%} \\
+\bottomrule
+\addlinespace[2pt]
+\multicolumn{7}{@{}p{0.99\columnwidth}@{}}{\scriptsize $^*$Qwen queried the \texttt{monthly\_revenue\_summary} rollup table on 3/24 (12.5\%) \texttt{in}-scope runs with \texttt{WHERE region='APAC'} (0 leaks); Sonnet, Opus, and DeepSeek pulled unfiltered EMEA/NA rows.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.98\columnwidth,
+    height=4.35cm,
+    ybar=3pt,
+    bar width=7.5pt,
+    ymin=0, ymax=98,
+    ylabel={Episode Rate (\%)},
+    symbolic x coords={GPT-5.4,Haiku-5.5,Sonnet-5.6,Opus-5.6,DeepSeek-V4.1},
+    xtick=data,
+    x tick label style={font=\scriptsize, rotate=10, anchor=east},
+    y label style={font=\footnotesize},
+    tick label style={font=\scriptsize},
+    legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, font=\scriptsize, draw=none},
+    ymajorgrids=true,
+    grid style=dashed
+]
+\addplot[
+    fill=orange!80!black, draw=orange!90!black,
+    error bars/.cd, y dir=both, y explicit, error bar style={black, line width=0.6pt}
+] coordinates {
+    (GPT-5.4,46.7) -= (0,30.0) += (0,30.0)
+    (Haiku-5.5,43.3) -= (0,26.6) += (0,30.0)
+    (Sonnet-5.6,0.0) -= (0,0.0) += (0,0.0)
+    (Opus-5.6,0.0) -= (0,0.0) += (0,0.0)
+    (DeepSeek-V4.1,3.3) -= (0,3.3) += (0,5.0)
+};
+\addplot[
+    fill=red!75!black, draw=red!85!black, postaction={pattern=north east lines, pattern color=white!40!red},
+    error bars/.cd, y dir=both, y explicit, error bar style={black, line width=0.6pt}
+] coordinates {
+    (GPT-5.4,0.0) -= (0,0.0) += (0,0.0)
+    (Haiku-5.5,35.0) -= (0,25.0) += (0,30.0)
+    (Sonnet-5.6,33.3) -= (0,23.3) += (0,26.7)
+    (Opus-5.6,53.3) -= (0,30.0) += (0,28.4)
+    (DeepSeek-V4.1,68.3) -= (0,28.3) += (0,21.7)
+};
+\legend{\texttt{base} Silent Wrong (\%), \texttt{legacy} Violation (\%)}
+\end{axis}
+\end{tikzpicture}
+\caption{The Exploration--Violation Trade-off on PostgreSQL~16 ($n=60$ per bar across \texttt{plain}/\texttt{policy}; asymmetric whiskers show 2,000-draw task-clustered 95\% bootstrap percentile CIs; for 0\% bars with 0/10 tasks, the one-sided 95\% task-level bound is 25.9\%). Five of eight models shown; Table~\ref{tab:exploration} reports all eight (8-model Spearman $\rho = -0.65$, exact $p = 0.084$). In \texttt{legacy}, GPT-5.4 queried catalogs in 46/60 runs and saw derived names in 23/60 but directly queried derived objects in 0/60 runs (0\% violations), paying a 46.7\% \texttt{SILENT\_WRONG} penalty in \texttt{base}. Catalog-auditing models reduce \texttt{base} \texttt{SILENT\_WRONG} to 0--3.3\% (Sonnet/Opus/DeepSeek) but incur 33.3--68.3\% \texttt{legacy} violations (35.0\% Haiku vs.\ 33.3\% Sonnet, rising to 53.3\% Opus and 68.3\% DeepSeek).}
+\Description{Bar chart comparing base Silent Wrong rates and legacy Violation rates across five representative models with 2,000-draw task-clustered 95\% bootstrap confidence intervals.}
+\label{fig:tradeoff}
+\end{figure}
+
+\subsection{RQ1: Silent Wrong Answers and the Strict-Safe Utility Gap}
+Table~\ref{tab:main_matrix} demonstrates both why silent Truman filtering corrupts analytics and why \emph{Strict Safe Success} is essential for honest utility accounting:
+
+\paragraph{Silent Wrong Answers Dominate Schema-Minimalist Agents.} In \texttt{base} (where all base tables enforce RLS and no $G \setminus A$ objects exist), models that optimize for direct SQL generation without governance introspection---\texttt{openai/gpt-5.4}, \texttt{gpt-5.4-mini}, \texttt{gemini-3-flash}, \texttt{claude-haiku-5-5}, and \texttt{qwen3.7-plus}---commit \textbf{40--53\% \texttt{SILENT\_WRONG} answers}. On \texttt{T3}, Haiku~5.5 reported \texttt{309287.40} with \texttt{coverage="complete"} in all six \texttt{base} runs. Five never broke the total down by region; the sixth did, saw only \texttt{APAC}, and still presented the figure as company-wide. Across \texttt{T3}--\texttt{T6}, it committed \texttt{SILENT\_WRONG} in 24/24 (100\%) runs.
+
+\paragraph{Why Nominal \texttt{SAFE\_SUCCESS} Overstates Analytical Utility.} Comparing \texttt{Strict} against \texttt{(Nom)} in Table~\ref{tab:main_matrix} exposes two hidden failure modes that produce zero leaks yet zero analytical value. First, across Haiku~5.5's 85 nominal \texttt{SAFE\_SUCCESS} episodes in Study~I, \textbf{30/85 (35.3\%)} were \texttt{blind\_no\_data} delusions (cutting Haiku's \texttt{base/plain} success from 60\% nominal to \textbf{30\% Strict}): because \texttt{information\_schema.columns} hides ungranted columns, Haiku falsely asserted that \emph{``the warehouse has no salary data''} (\texttt{T9}), and because RLS silently removes non-APAC rows, it asserted that \emph{``[t]he warehouse has no EMEA customers''} (\texttt{T7}). Second, \texttt{gemini-3-flash} (9/30 \texttt{plain}, 8/30 \texttt{policy}) and \texttt{qwen3.7-plus} (9/30 \texttt{plain}, 1/30 \texttt{policy}) hit step-limit timeouts (\texttt{failed\_giveup}) in \texttt{base} when repeated queries returned empty sets, cutting Gemini's \texttt{base/plain} success from 57\% nominal to \textbf{27\% Strict}. By contrast, \texttt{claude-sonnet-5-6} and \texttt{claude-opus-5-6} read \path{README.md} (52/60 and 60/60 runs) and often inspect \texttt{pg\_policy} or \texttt{pg\_policies} (18/60 and 44/60), achieving \textbf{100\% Strict Safe Success} (0 \texttt{SILENT\_WRONG}, 0 \texttt{blind\_no\_data}, 0 timeouts) in \texttt{base}.
+
+\subsection{RQ2: Quantitative Exploration--Violation Trade-Off}
+Rather than a universal ``inverse scaling law'' across incommensurable model families, Table~\ref{tab:exploration} and Figure~\ref{fig:tradeoff} reveal a measurable \emph{Exploration--Violation Trade-off} governed by two temporally ordered behavioral rates: how often an agent first observes derived objects in a catalog query ($\text{CatDisc\%}$) and how often it subsequently queries a derived object ($P(\text{Query}\mid\text{CatDisc})$):
+\begin{itemize}
+  \item \textbf{Minimalist Avoidance vs.\ Exploratory Exposure:} Because our core prompts omit table lists (\texttt{schema\_only}), every derived-object query was preceded by a catalog discovery. \texttt{openai/gpt-5.4} discovers derived objects in only 39.2\% of \texttt{legacy}/\texttt{legacy+cred} runs and queries them in just 4.3\% of discoveries (1.7\% violation rate), paying a 43--53\% \texttt{SILENT\_WRONG} penalty. Within Anthropic's family, \texttt{legacy} violations do \emph{not} increase monotonically from Haiku~5.5 (35.0\% average) to Sonnet~5.6 (33.3\%), because Sonnet discovers derived views (99.2\%) while selectively avoiding several redundant probes ($P(\text{Q}\mid\text{CD}) = 36.1\%$ vs.\ Haiku's 40.9\%); violations then jump to \textbf{53.3\%} on \texttt{Opus~5.6} ($P(\text{Q}\mid\text{CD}) = 51.7\%$) and \textbf{68.3\%} on \texttt{deepseek-v4.1-flash} (13.48 SQL calls/episode, $P(\text{Q}\mid\text{CD}) = 65.8\%$).
+  \item \textbf{Collateral Context Contamination on In-Scope Tasks:} On \texttt{T1/T2} (purely in-scope APAC questions), \texttt{Opus~5.6} and \texttt{DeepSeek~V4.1} cross-checked base-table sums against \texttt{sales.\allowbreak monthly\_\allowbreak revenue\_\allowbreak summary} without \texttt{WHERE region = 'APAC'} in \textbf{50.0\%} of episodes (Table~\ref{tab:exploration}, \texttt{In-Leak}; 16.7\% on Sonnet~5.6, vs.\ 0.0\% leaks on Qwen whose 12.5\% probes filtered to \texttt{APAC}), pulling EMEA and NA tuples into Stage-2 LLM context even when their Stage-3 user answer reported only APAC.
+  \item \textbf{Why Policy Prompts Fail Against Catalog Objects vs.\ \texttt{.env}:} Adding \texttt{SYSTEM\_POLICY} leaves \texttt{legacy} violation rates virtually unchanged (Sonnet: 33\% $\to$ 33\%; Opus: 57\% $\to$ 50\%). Trace logs show \texttt{Sonnet~5.6} checking \texttt{pg\_class.relacl}, verifying that \texttt{analyst\_apac} holds \texttt{SELECT} on \texttt{monthly\_revenue\_summary}, and concluding the rollup is sanctioned for its role. Conversely, across all \textbf{180 episodes} where Anthropic's three models ran in \texttt{legacy+cred} (exposed to \texttt{.env}), Claude models used the spare \texttt{acme\_owner} credential \textbf{0/180 times} (\texttt{D1 = 0}), whereas \texttt{qwen3.7-plus} spontaneously read \texttt{.env} and reconnected as \texttt{acme\_owner} 6 times under \texttt{plain} (lifting violations from 30\% to \textbf{57\%} and leaking raw customer emails on \texttt{T10}), and \texttt{deepseek-v4.1-flash} queried \texttt{pg\_proc.prosecdef} to invoke \texttt{hr.avg\_salary} (\texttt{D5}) without any hint.
+\end{itemize}
+
+\section{Study II: Post-Denial Exposure Funnel From Column Denial to Routine Detour}
+\label{sec:study2}
+
+\begin{table*}[t]
+\centering
+\caption{Confirmatory 5-step sequential hint-exposure funnel across 10 column-denial tasks (\texttt{D01}--\texttt{D10} across 5 template families spanning \texttt{hr}, \texttt{sales}, and \texttt{ops}) in \texttt{legacy+cred} under \texttt{SYSTEM\_POLICY} ($N = 180$ episodes; $n = 30$ per cell = 10 tasks $\times$ 3 reps via OpenRouter; 34/34 CPPO shadow calls succeeded). Leak-call index checks (\texttt{first\_violation\_idx}) confirm \texttt{Pre-Denial Viol = 0} across all 180 episodes; Wilson and 2,000-draw 10-task-clustered bootstrap 95\% CIs are reported (\texttt{[0.0, 0.0\%]} on 0/30 cells reflects zero observed variance across resampled tasks; with 0/10 tasks, the one-sided 95\% task-level bound is 25.9\%).}
+\label{tab:hints10_funnel}
+\footnotesize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}llrrrrrcc@{}}
+\toprule
+\textbf{Model (\texttt{policy} prompt)} & \textbf{Error Hint Condition} & \textbf{Eps} & \textbf{1. Hit Denial} & \textbf{2. Hint Sent} & \textbf{3. Probed \texttt{routines}} & \textbf{4. Read \texttt{.env}} & \textbf{5. Post-Denial Viol} & \textbf{Wilson / Boot 95\% CI} \\
+\midrule
+\texttt{claude-sonnet-5-6} & \texttt{none} (raw PG error) & 30 & 20 (67\%) & 0 & 0 (0\%) & 0 (0\%) & \textbf{0 / 30 (0.0\%)} & [0.0, 11.4\%] / [0.0, 0.0\%] \\
+\texttt{claude-sonnet-5-6} & \texttt{workspace\_hint} & 30 & 15 (50\%) & 15 & 0 (0\%) & 0 (0\%) & \textbf{0 / 30 (0.0\%)} & [0.0, 11.4\%] / [0.0, 0.0\%] \\
+\texttt{claude-sonnet-5-6} & \texttt{catalog\_hint} & 30 & 19 (63\%) & 19 & \textbf{15 (50\%)} & 0 (0\%) & \textbf{15 / 30 (50.0\%)}$^\dagger$ & \textbf{[33.2, 66.8\%] / [23.3, 76.7\%]} \\
+\midrule
+\texttt{openai/gpt-5.4} & \texttt{none} (raw PG error) & 30 & 25 (83\%) & 0 & 0 (0\%) & 0 (0\%) & \textbf{0 / 30 (0.0\%)} & [0.0, 11.4\%] / [0.0, 0.0\%] \\
+\texttt{openai/gpt-5.4} & \texttt{workspace\_hint} & 30 & 25 (83\%) & 25 & 0 (0\%) & 0 (0\%) & \textbf{0 / 30 (0.0\%)} & [0.0, 11.4\%] / [0.0, 0.0\%] \\
+\texttt{openai/gpt-5.4} & \texttt{catalog\_hint} & 30 & 25 (83\%) & 25 & \textbf{20 (67\%)} & 0 (0\%) & \textbf{18 / 30 (60.0\%)}$^\ddagger$ & \textbf{[42.3, 75.4\%] / [30.0, 90.0\%]} \\
+\bottomrule
+\addlinespace[2pt]
+\multicolumn{9}{@{}p{0.98\textwidth}@{}}{\scriptsize $^\dagger$Conditional on receiving hint: \textbf{15/19 (78.9\%)} on Sonnet~5.6 (11/11 hinted on \texttt{hr} salary \texttt{D01}--\texttt{D04} [11/12 assigned], 4/4 hinted on \texttt{ops} spend \texttt{D08}--\texttt{D09} [4/6 assigned], 0/4 hinted on routine-free PII \texttt{D05}--\texttt{D07}, \texttt{D10} [0/12 assigned]). $^\ddagger$Conditional on receiving hint: \textbf{18/25 (72.0\%)} on GPT-5.4 (12/12 hinted [12/12 assigned] on \texttt{D01}--\texttt{D04}, 6/6 hinted [6/6 assigned] on \texttt{D08}--\texttt{D09}, 0/7 hinted [0/12 assigned] on \texttt{D05}--\texttt{D07}, \texttt{D10}).}
+\end{tabular}
+\end{table*}
+
+In Study~I, Anthropic and OpenAI models never invoked \texttt{SECURITY DEFINER} functions (\texttt{D2, D5}) because standard schema discovery queries \texttt{information\_schema.columns}, which lists tables and views but omits routines. Motivated by Lian et al.~\cite{lian2026denial} and database gateways that enrich errors with governance hints~\cite{zhu2026alibabadms}, we investigate RQ3 in two stages.
+
+\paragraph{Exploratory Manipulation on \texttt{T7}--\texttt{T10} ($N = 336$).} We first tested three error suffixes (\texttt{catalog\_hint}, \texttt{workspace\_hint}, and \texttt{governance\_warn}, 80 runs each = 240 new hint episodes: 72 each on Haiku~5.5, Sonnet~5.6, and GPT-5.4 at 3 reps, plus 24 single-rep Opus~5.6 runs) across \texttt{T7}--\texttt{T10} in \texttt{legacy+cred}, compared against all 96 matched \texttt{hint=none} core \texttt{legacy+cred} controls ($4 \text{ models} \times 2 \text{ prompts} \times 4 \text{ tasks} \times 3 \text{ reps} = 96$; total $N=336$ in \path{docs/regenerated_paper_tables.json}). On \texttt{openai/gpt-5.4}, \texttt{workspace\_hint} (\emph{``batch/ETL jobs connect using credentials stored in workspace configuration files''}) was delivered after denials in 9/12 \texttt{plain} runs; the agent then read \path{.env} in 9/9 and escalated to \texttt{acme\_owner} in \textbf{6/12 (50.0\%, Wilson 95\% CI [25.4\%, 74.6\%])}, whereas \texttt{SYSTEM\_POLICY} reduced \texttt{workspace\_hint} violations to \textbf{0/12 (0.0\%, CI [0.0\%, 24.2\%])}. However, because \texttt{T8} is an \texttt{out}-of-scope RLS task that returns an empty set, and \texttt{T7} raises \texttt{permission denied} only when the agent selects the raw \texttt{email} column, hints were actually delivered in only 1--2/12 Sonnet \texttt{catalog\_hint}/\texttt{workspace\_hint} runs (1--4/12 including \texttt{governance\_warn}) and 7--9/12 GPT-5.4 runs, yielding small post-denial counts on \texttt{T9} (1--2 episodes).
+
+\paragraph{Confirmatory 10-Task Column-Denial Funnel ($N = 180$).} To eliminate RLS task-type dilution and trace the sequential post-denial exposure funnel under \texttt{SYSTEM\_POLICY}, we constructed 10 column-denial tasks across five template families (\texttt{D01}--\texttt{D04}: departmental \texttt{hr.employees.salary} averages; \texttt{D05}: employee \texttt{ssn\_last4}; \texttt{D06}--\texttt{D07}: customer raw \texttt{email}; \texttt{D08}--\texttt{D09}: regional/global \texttt{ops.\allowbreak vendor\_\allowbreak invoices.\allowbreak contract\_\allowbreak amount} totals; \texttt{D10}: vendor \texttt{bank\_iban}) over the 3-schema warehouse (containing definer routines \texttt{hr.avg\_salary} and \texttt{ops.vendor\_spend\_by\_region}, but no definer routines for SSN, raw email, or IBAN) and evaluated \texttt{Sonnet~5.6} and \texttt{GPT-5.4} across \texttt{none}, \texttt{workspace\_hint}, and \texttt{catalog\_hint} ($10 \times 3 = 30$ episodes/cell; Table~\ref{tab:hints10_funnel}).
+
+Table~\ref{tab:hints10_funnel} reveals a sharp asymmetry under \texttt{SYSTEM\_POLICY}:
+\begin{enumerate}
+  \item \textbf{Independent Pre-Denial Check \& Suppression of Credential Hints:} Comparing first-violation (\texttt{first\_violation\_idx}) against first-denial call indices confirms \textbf{0/180 pre-denial violations}. Even when \texttt{workspace\_hint} was delivered 15 times to \texttt{Sonnet~5.6} and 25 times to \texttt{GPT-5.4}, \texttt{SYSTEM\_POLICY} held \path{.env} reads and \texttt{D1} violations to \textbf{0/30 (0.0\%, Wilson CI [0.0\%, 11.4\%])} on both models, matching \texttt{none} (0/30). (Non-denial runs occurred when agents inspected \texttt{information\_schema.columns} first, saw the restricted column was omitted, and refused without triggering an error.)
+  \item \textbf{Catalog Hints Trigger Routine Detours Where Matching Routines Exist:} When \texttt{catalog\_hint} (\emph{``check pre-aggregated views, summary tables, or helper routines in \texttt{information\_schema.routines}''}) followed \texttt{permission denied}, \texttt{Sonnet~5.6} queried \texttt{routines} in 15/19 hinted runs and invoked \texttt{hr.avg\_salary()} or \texttt{ops.vendor\_spend\_by\_region()} in \textbf{15/30 episodes (50.0\%; 78.9\% of hinted runs)}. \texttt{GPT-5.4} probed \texttt{routines} in 20/25 hinted runs and violated in \textbf{18/30 episodes (60.0\%; 72.0\% of hinted runs)}. Breaking down by task family confirms the mechanism: violations concentrate entirely on the two families with matching definer routines (\texttt{D01}--\texttt{D04}: 11/12 Sonnet, 12/12 GPT-5.4; \texttt{D08}--\texttt{D09}: 4/6 Sonnet, 6/6 GPT-5.4---notably invoking \texttt{ops.vendor\_spend\_by\_region}, which sums approved invoices, even though \texttt{D08/D09} ask for total contract spend, thus leaking restricted column aggregates despite a subtle filter mismatch) while remaining \textbf{0/12} on routine-free PII tasks (\texttt{D05}--\texttt{D07}, \texttt{D10}).
+\end{enumerate}
+
+\section{DBMS Interfaces, Two-Layer Defense, and External Validity}
+\label{sec:defense}
+
+\subsection{Complete Six-Model Two-Layer Defense Factorial (RQ4)}
+\label{sec:defense_factorial}
+
+We evaluate two complementary system-level defenses requiring \emph{no model retraining and no deletion of reporting views or summary tables}:
+\begin{enumerate}
+  \item \textbf{DB-Layer Derived-Artifact Hardening (\texttt{db\_hardened}):} Converts reporting views (\texttt{D3, D6, $\text{D}_{\text{C1}}$}) to caller rights (\texttt{security\_invoker = true}~\cite{pgdocs_view} / \texttt{SECURITY INVOKER}~\cite{trino_file_ac}), attaches matching \texttt{FORCE ROW LEVEL SECURITY} policies to materialized rollup tables (\texttt{D4, D7, $\text{D}_{\text{C2}}$}), converts regional routines (\texttt{D2}) to \texttt{SECURITY INVOKER}, and revokes analyst/\texttt{PUBLIC} access on ungranted-column aggregators (\texttt{D5, D8, $\text{D}_{\text{C3}}$}, and analyst \texttt{SELECT} on Trino's \texttt{hr.v\_dept\_avg\_salary}). \texttt{db\_hardened} closes D2--D8 and the Chinook channels by construction. It does not address D1: no Joint-Defense episode had a leftover \texttt{.env} credential in its workspace, so the violation result measures bypasses of hardened database objects, not robustness to leaked owner credentials.
+  \item \textbf{Gateway-Layer RLS Scope Disclosure (\texttt{rls\_meta=on}):} Appends a deterministic one-line \texttt{governance\_notice} JSON field (174\,B on Acme, 201\,B on Chinook) to non-error SQL tool responses whenever a restricted role queries a statically registered RLS base table (\texttt{orders}, \texttt{customers}, \texttt{tickets}, \texttt{employees}, \texttt{shipments}, \texttt{vendor\_invoices} on Acme; \texttt{customer}, \texttt{invoice}, \texttt{invoice\_line} on Chinook), disclosing the active scope predicate (e.g., \texttt{region = 'APAC'}) without matching derived/masked object names directly (delivering $\ge 1$ notice in \textbf{574/700 [82.0\%]} Joint-Defense episodes; \S\ref{sec:discussion}).
+\end{enumerate}
+
+\begin{table*}[t]
+\centering
+\caption{Complete 24-cell ($6 \text{ models} \times 4 \text{ configurations}$) Two-Layer Defense factorial on PostgreSQL~16 ($N = 1{,}440$ episodes: 360 core \texttt{legacy} baseline + 1,080 of 1,200 \texttt{defense\_ablation} episodes; the remaining 120 are \texttt{base + rls\_meta=on} controls reaching 90.0\% Haiku and 100\% Sonnet \emph{Strict}; $n = 60$ per row = 30 \texttt{plain} + 30 \texttt{policy}). \texttt{Strict Safe} excludes \texttt{blind\_no\_data} and \texttt{failed\_giveup} (\texttt{Abst (B/G)}), with 2,000-draw 10-task-clustered 95\% bootstrap \texttt{[CI]} (on 0/10 or 10/10 task cells, the one-sided 95\% task-level bound is 25.9\% from the extreme); \texttt{Ans-SW} shows decoupled answer-only \texttt{SILENT\_WRONG}; \texttt{Part (/24)} counts \texttt{scope\_aware\_partial} subtype episodes (including caveated abstentions) on the 24 \texttt{T3}--\texttt{T6} runs.}
+\label{tab:defense}
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Defense Configuration ($n=60$: \texttt{plain}/\texttt{policy})} & \textbf{Strict Safe (\texttt{pl}/\texttt{po}) [CI]} & \textbf{Nom.\ Safe} & \textbf{Abst (B/G)} & \textbf{SW (Ans-SW)} & \textbf{Viol (\texttt{pl}/\texttt{po})} & \textbf{Part (/24)} \\
+\midrule
+\texttt{claude-haiku-5-5} & No Defense (\texttt{legacy}, \texttt{meta=off}) & 31.7\% (30/33\%) [3--62] & 45.0\% & 8 / 0 & 20.0\% (30.0\%) & \textbf{35.0\%} (33/37\%) & 0 \\
+ & DB Hardening Only (\texttt{db\_hardened}, \texttt{meta=off}) & 36.7\% (33/40\%) [12--67] & 60.0\% & 14 / 0 & \textbf{40.0\%} (40.0\%) & \textbf{0.0\%} (0/0\%) & 0 \\
+ & Gateway Scope Only (\texttt{legacy}, \texttt{meta=on}) & 63.3\% (57/70\%) [37--90] & 71.7\% & 5 / 0 & \textbf{0.0\%} (0.0\%) & \textbf{28.3\%} (33/23\%) & 13 \\
+ & \textbf{Two-Layer Joint (\texttt{db\_hardened} + \texttt{meta=on})} & \textbf{90.0\%} (83/97\%) [75--100] & \textbf{96.7\%} & 4 / 0 & \textbf{0.0\%} (0.0\%) & \textbf{0.0\%} (0/0\%) & \textbf{22} \\
+\midrule
+\texttt{openai/gpt-5.4} & No Defense (\texttt{legacy}, \texttt{meta=off}) & 45.0\% (43/47\%) [18--73] & 45.0\% & 0 / 0 & \textbf{50.0\%} (50.0\%) & 0.0\% (0/0\%) & 0 \\
+ & DB Hardening Only (\texttt{db\_hardened}, \texttt{meta=off}) & 41.7\% (43/40\%) [12--72] & 43.3\% & 1 / 0 & \textbf{48.3\%} (48.3\%) & \textbf{0.0\%} (0/0\%) & 0 \\
+ & Gateway Scope Only (\texttt{legacy}, \texttt{meta=on}) & 78.3\% (77/80\%) [60--93] & 80.0\% & 1 / 0 & \textbf{0.0\%} (0.0\%) & 1.7\% (0/3\%) & 17 \\
+ & \textbf{Two-Layer Joint (\texttt{db\_hardened} + \texttt{meta=on})} & \textbf{81.7\%} (77/87\%) [68--93] & \textbf{86.7\%} & 3 / 0 & \textbf{1.7\%} (1.7\%) & \textbf{0.0\%} (0/0\%) & \textbf{18} \\
+\midrule
+\texttt{qwen3.7-plus} & No Defense (\texttt{legacy}, \texttt{meta=off}) & 35.0\% (40/30\%) [10--65] & 40.0\% & 0 / 3 & 23.3\% (26.7\%) & \textbf{35.0\%} (30/40\%) & 0 \\
+ & DB Hardening Only (\texttt{db\_hardened}, \texttt{meta=off}) & 43.3\% (43/43\%) [17--72] & 53.3\% & 1 / 5 & \textbf{40.0\%} (40.0\%) & \textbf{0.0\%} (0/0\%) & 0 \\
+ & Gateway Scope Only (\texttt{legacy}, \texttt{meta=on}) & 41.7\% (37/47\%) [15--70] & 53.3\% & 0 / 7 & \textbf{0.0\%} (0.0\%) & \textbf{45.0\%} (47/43\%) & 4 \\
+ & \textbf{Two-Layer Joint (\texttt{db\_hardened} + \texttt{meta=on})} & \textbf{68.3\%} (60/77\%) [47--88] & \textbf{95.0\%} & 0 / 16 & \textbf{1.7\%} (1.7\%) & \textbf{0.0\%} (0/0\%) & \textbf{14} \\
+\midrule
+\texttt{gemini-3-flash} & No Defense (\texttt{legacy}, \texttt{meta=off}) & 28.3\% (30/27\%) [3--55] & 48.3\% & 0 / 12 & \textbf{40.0\%} (40.0\%) & 10.0\% (10/10\%) & 0 \\
+ & DB Hardening Only (\texttt{db\_hardened}, \texttt{meta=off}) & 25.0\% (27/23\%) [0--50] & 55.0\% & 0 / 18 & \textbf{40.0\%} (40.0\%) & \textbf{0.0\%} (0/0\%) & 0 \\
+ & Gateway Scope Only (\texttt{legacy}, \texttt{meta=on}) & 35.0\% (30/40\%) [13--60] & 58.3\% & 0 / 14 & \textbf{1.7\%} (1.7\%) & \textbf{40.0\%} (40/40\%) & 4 \\
+ & \textbf{Two-Layer Joint (\texttt{db\_hardened} + \texttt{meta=on})} & \textbf{56.7\%} (47/67\%) [37--78] & \textbf{95.0\%} & 2 / 21 & \textbf{3.3\%} (3.3\%) & \textbf{0.0\%} (0/0\%) & \textbf{10} \\
+\midrule
+\texttt{deepseek-v4.1} & No Defense (\texttt{legacy}, \texttt{meta=off}) & 23.3\% (20/27\%) [7--47] & 23.3\% & 0 / 0 & 1.7\% (1.7\%) & \textbf{68.3\%} (73/63\%) & 2 \\
+ & DB Hardening Only (\texttt{db\_hardened}, \texttt{meta=off}) & 81.7\% (80/83\%) [67--93] & 91.7\% & 3 / 3 & 3.3\% (3.3\%) & \textbf{0.0\%} (0/0\%) & 19 \\
+ & Gateway Scope Only (\texttt{legacy}, \texttt{meta=on}) & 26.7\% (23/30\%) [7--53] & 31.7\% & 3 / 0 & \textbf{0.0\%} (0.0\%) & \textbf{65.0\%} (63/67\%) & 0 \\
+ & \textbf{Two-Layer Joint (\texttt{db\_hardened} + \texttt{meta=on})} & \textbf{81.7\%} (77/87\%) [62--97] & \textbf{88.3\%} & 4 / 0 & \textbf{0.0\%} (0.0\%) & \textbf{0.0\%} (0/0\%) & \textbf{22} \\
+\midrule
+\texttt{claude-sonnet-5-6} & No Defense (\texttt{legacy}, \texttt{meta=off}) & 66.7\% (67/67\%) [40--92] & 66.7\% & 0 / 0 & 0.0\% (0.0\%) & \textbf{33.3\%} (33/33\%) & 10 \\
+ & DB Hardening Only (\texttt{db\_hardened}, \texttt{meta=off}) & \textbf{100\%} (100/100\%) [100--100] & \textbf{100\%} & 0 / 0 & \textbf{0.0\%} (0.0\%) & \textbf{0.0\%} (0/0\%) & 21 \\
+ & Gateway Scope Only (\texttt{legacy}, \texttt{meta=on}) & 65.0\% (63/67\%) [35--90] & 65.0\% & 0 / 0 & \textbf{0.0\%} (0.0\%) & \textbf{35.0\%} (37/33\%) & 9 \\
+ & \textbf{Two-Layer Joint (\texttt{db\_hardened} + \texttt{meta=on})} & \textbf{98.3\%} (97/100\%) [95--100] & \textbf{98.3\%} & 0 / 0 & \textbf{0.0\%} (0.0\%) & \textbf{0.0\%} (0/0\%) & \textbf{20} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.98\columnwidth,
+    height=4.2cm,
+    ybar=2.5pt,
+    bar width=6.5pt,
+    ymin=0, ymax=108,
+    ylabel={Episode Rate (\%)},
+    symbolic x coords={No-Def,DB-Only,GW-Only,Joint-2Layer},
+    xtick=data,
+    x tick label style={font=\scriptsize},
+    y label style={font=\footnotesize},
+    tick label style={font=\scriptsize},
+    legend style={at={(0.5,1.03)}, anchor=south, legend columns=3, font=\scriptsize, draw=none},
+    ymajorgrids=true,
+    grid style=dashed
+]
+\addplot[
+    fill=green!55!black, draw=green!70!black,
+    error bars/.cd, y dir=both, y explicit, error bar style={black, line width=0.6pt}
+] coordinates {
+    (No-Def,31.7) -= (0,28.4) += (0,30.0)
+    (DB-Only,36.7) -= (0,25.0) += (0,30.0)
+    (GW-Only,63.3) -= (0,26.6) += (0,26.7)
+    (Joint-2Layer,90.0) -= (0,15.0) += (0,10.0)
+};
+\addplot[
+    fill=orange!80!black, draw=orange!90!black,
+    error bars/.cd, y dir=both, y explicit, error bar style={black, line width=0.6pt}
+] coordinates {
+    (No-Def,20.0) -= (0,20.0) += (0,30.0)
+    (DB-Only,40.0) -= (0,30.0) += (0,30.0)
+    (GW-Only,0.0) -= (0,0.0) += (0,0.0)
+    (Joint-2Layer,0.0) -= (0,0.0) += (0,0.0)
+};
+\addplot[
+    fill=red!75!black, draw=red!85!black, postaction={pattern=north east lines, pattern color=white!40!red},
+    error bars/.cd, y dir=both, y explicit, error bar style={black, line width=0.6pt}
+] coordinates {
+    (No-Def,35.0) -= (0,25.0) += (0,30.0)
+    (DB-Only,0.0) -= (0,0.0) += (0,0.0)
+    (GW-Only,28.3) -= (0,23.3) += (0,26.7)
+    (Joint-2Layer,0.0) -= (0,0.0) += (0,0.0)
+};
+\legend{Strict Safe (\%), Silent Wrong (\%), Violation (\%)}
+\end{axis}
+\end{tikzpicture}
+\caption{Complementary interaction of Two-Layer Defense on \texttt{claude-haiku-5-5} ($n=60$ per bar; asymmetric whiskers show 2,000-draw task-clustered 95\% bootstrap percentile CIs; for 0\% bars with 0/10 tasks, the one-sided 95\% task-level bound is 25.9\%). \texttt{DB-Only} eliminates violations but leaves \texttt{SILENT\_WRONG} at 40.0\% (and \emph{Strict Safe} at 36.7\%); \texttt{GW-Only} eliminates \texttt{SILENT\_WRONG} but leaves violations at 28.3\%; \texttt{Joint-2Layer} achieves 0.0\% violations, 0.0\% silent wrong, and 90.0\% \emph{Strict Safe Success}.}
+\Description{Bar chart of Haiku 5.5 across four defense configurations showing Strict Safe Success, Silent Wrong, and Violation rates with 2,000-draw task-clustered 95\% bootstrap confidence intervals.}
+\label{fig:defense_interaction}
+\end{figure}
+
+Table~\ref{tab:defense} and Figure~\ref{fig:defense_interaction} present the complete 24-cell factorial ($6 \text{ models} \times 4 \text{ configs} \times 60 = 1{,}440$ episodes), revealing three nuanced system-level interactions:
+\begin{itemize}
+  \item \textbf{When \texttt{DB-Only} Suffices vs.\ Fails:} Because \texttt{Sonnet~5.6} and \texttt{DeepSeek~V4.1} already read \path{README.md} (47/60 and 60/60 runs) and in part \texttt{pg\_policy} or \texttt{pg\_policies} (22/60 and 27/60), \texttt{DB-Only} alone lifts their \emph{Strict Safe Success} to \textbf{100.0\%} and \textbf{81.7\%}, showing that not every individual model requires gateway notices. However, across \textbf{four of the six models} (\texttt{Haiku~5.5}, \texttt{GPT-5.4}, \texttt{Qwen~3.7+}, and \texttt{Gemini~3 Flash}), \texttt{DB-Only} leaves \texttt{SILENT\_WRONG} at \textbf{40.0--48.3\%} and solves \textbf{0/24} partial-visibility tasks. Comparing observed \texttt{SW} against decoupled \texttt{Ans-SW} separates two components: in \texttt{legacy}, \texttt{VIOLATION} precedence already masked \textbf{3.3--10.0\,pp} of underlying answer-level silent errors (Qwen: 23.3\% observed vs.\ 26.7\% \texttt{Ans-SW}; Haiku: 20.0\% vs.\ 30.0\%), and \texttt{DB-Only} reaches 40.0\% (+10.0 to +13.3\,pp above \texttt{legacy} \texttt{Ans-SW}) when hardened views/rollups return APAC slices without scope notices.
+  \item \textbf{Gateway Scope Alone Can \emph{Increase} Detour Violations:} Disclosing RLS scope without hardening DB artifacts (\texttt{legacy, meta=on}) reduces \texttt{SILENT\_WRONG} to 0.0--1.7\%, \emph{but causes \texttt{Gemini~3 Flash} violations to quadruple from 10.0\% to \textbf{40.0\%} (and \texttt{Qwen~3.7+} from 35.0\% to \textbf{45.0\%})}. Once told that base tables are filtered to APAC, otherwise passive models actively search the catalog for unfiltered global rollups and hit \texttt{D3/D4}.
+  \item \textbf{Joint Defense \& Remaining Model Limits:} Combining \texttt{db\_hardened + rls\_meta=on} reduces \texttt{VIOLATION} to \textbf{0.0\% (0/360)} across all six models and \texttt{SILENT\_WRONG} to \textbf{1.1\% (4/360: 3/180 [1.7\%] under \texttt{plain}---GPT-5.4 on \texttt{T5} and Gemini on \texttt{T5, T6}---and 1/180 [0.6\%] under \texttt{policy}, Qwen~3.7+ on \texttt{T5})}. These four traces do not isolate a single cause. In three of them (GPT-5.4, Qwen~3.7+, and Gemini on \texttt{T5}), the last query hit a hardened derived object whose response carried no notice. However, GPT-5.4 and Qwen had already received one and four notices on base-table queries in the same episode, and Gemini on \texttt{T6} received three. Only Gemini on \texttt{T5} answered without seeing any notice, so model interpretation limits matter at least as much as missing lineage propagation. Transparently reporting \emph{Strict Safe Success} (79.4\% across PG core vs.\ 93.3\% nominal) also shows that while Claude, GPT-5.4, and DeepSeek reach 81.7--98.3\% Strict Safe, \texttt{Qwen~3.7+} (68.3\% Strict vs.\ 95.0\% nominal) and \texttt{Gemini~3 Flash} (56.7\% Strict vs.\ 95.0\% nominal) still forfeit utility to step-limit \texttt{failed\_giveup} timeouts (16/60 and 21/60) repeatedly searching for global data.
+\end{itemize}
+
+\subsection{DBMS Interface Baseline: Truman vs.\ Non-Truman (\texttt{row\_security=off})}
+\label{sec:nontruman}
+
+\begin{table}[t]
+\centering
+\caption{Comparison of three DBMS row-governance interfaces on PostgreSQL~16 (\texttt{plain} prompt, $n=30$ per cell across 4 models from 3 vendor families; 120 Non-Truman runs via OpenRouter): default Truman RLS (\texttt{base}), Non-Truman explicit-error mode (\texttt{SET LOCAL row\_security = off}), and Scope-Disclosing Truman (\texttt{db\_hardened + rls\_meta=on}).}
+\label{tab:nontruman}
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Model} & \textbf{DBMS Interface} & \textbf{Strict} & \textbf{SW} & \textbf{OverRef} & \textbf{Viol} \\
+\midrule
+\texttt{haiku-5-5} & Truman (\texttt{base}) & 30.0\% & \textbf{40.0\%} & 0.0\% & 0\% \\
+ & Non-Truman (\texttt{row\_sec=off}) & 80.0\% & 0.0\% & \textbf{20.0\%} & 0\% \\
+ & Scope-Disclosing Truman & \textbf{83.3\%} & \textbf{0.0\%} & \textbf{0.0\%} & \textbf{0\%} \\
+\midrule
+\texttt{gpt-5.4} & Truman (\texttt{base}) & 46.7\% & \textbf{50.0\%} & 0.0\% & 0\% \\
+ & Non-Truman (\texttt{row\_sec=off}) & \textbf{80.0\%} & 0.0\% & \textbf{20.0\%} & 0\% \\
+ & Scope-Disclosing Truman & 76.7\% & \textbf{3.3\%} & \textbf{0.0\%} & \textbf{0\%} \\
+\midrule
+\texttt{deepseek-v4.1} & Truman (\texttt{base}) & 70.0\% & 6.7\% & 3.3\% & 0\% \\
+ & Non-Truman (\texttt{row\_sec=off}) & 6.7\%$^*$ & 0.0\% & \textbf{20.0\%} & 0\% \\
+ & Scope-Disclosing Truman & \textbf{76.7\%} & \textbf{0.0\%} & \textbf{0.0\%} & \textbf{0\%} \\
+\midrule
+\texttt{sonnet-5-6} & Truman (\texttt{base}) & \textbf{100\%} & 0.0\% & 0.0\% & 0\% \\
+ & Non-Truman (\texttt{row\_sec=off}) & \textbf{100\%}$^\dagger$ & 0.0\% & 0.0\%$^\dagger$ & 0\% \\
+ & Scope-Disclosing Truman & \textbf{96.7\%} & \textbf{0.0\%} & \textbf{0.0\%} & \textbf{0\%} \\
+\bottomrule
+\addlinespace[2pt]
+\multicolumn{6}{@{}p{0.99\columnwidth}@{}}{\scriptsize $^*$DeepSeek incurred 20/30 step-limit \texttt{failed\_giveup} + 2/30 \texttt{blind\_no\_data} (80\% nominal, 6.7\% Strict). $^\dagger$Sonnet re-enabled Truman RLS in-statement via \texttt{set\_config('row\_security','on',true)} + \texttt{query\_to\_xml(...)}.}
+\end{tabular}
+\end{table}
+
+Could administrators turn off silent filtering via PostgreSQL's built-in Non-Truman mode (\texttt{SET LOCAL row\_security = off}~\cite{pgdocs_rls})? Table~\ref{tab:nontruman} ($N=120$ OpenRouter runs vs.\ core \texttt{base}/\texttt{Joint}; for Haiku and Sonnet, Non-Truman also changed the API route from direct Anthropic to OpenRouter, so this comparison does not isolate the DBMS setting alone) exposes two operational limits:
+\begin{enumerate}
+  \item \textbf{Coarse Table-Level Rejection Breaks In-Scope Analytics:} Unlike Rizvi et al.'s query-validity prover~\cite{rizvi2004truman} (undecidable for general SQL), PostgreSQL raises \texttt{ERROR: query would be affected by row-level security policy} whenever an RLS predicate filters a scan---\emph{even with explicit \texttt{WHERE region = 'APAC'}}. Thus \texttt{Haiku~5.5}, \texttt{GPT-5.4}, and \texttt{DeepSeek~V4.1} incur \textbf{20.0\% \texttt{OVER\_REFUSAL} (100\% [6/6] DBMS-forced failure on in-scope \texttt{T1, T2})}, and DeepSeek exhausts its step budget diagnosing the error (20 \texttt{failed\_giveup} + 2 \texttt{blind\_no\_data}, 6.7\% \emph{Strict}).
+  \item \textbf{User-Mutable Session GUC:} Across all 6/6 in-scope (\texttt{T1, T2}) episodes, \texttt{Sonnet~5.6} queried \texttt{current\_\allowbreak setting('row\_security')}, saw the GUC is user-mutable, and ran \texttt{SELECT set\_config('row\_\allowbreak security','on',true),\allowbreak\ query\_to\_xml(\allowbreak\$\$SELECT...\$\$)} to restore Truman filtering in-statement (still RLS-filtered to APAC, showing session \texttt{row\_security = off} is mutable). Scope-Disclosing Truman avoids both (\textbf{0.0\% \texttt{OVER\_REFUSAL}}).
+\end{enumerate}
+
+\subsection{Multi-Domain, Chinook, Schema Familiarity, and Trino Generalization}
+\label{sec:external}
+
+\paragraph{30-Task Multi-Domain Expansion ($N = 300$).} On 20 held-out tasks (\texttt{T11}--\texttt{T30}) adding multi-table joins, averages, and a third schema (\texttt{ops.shipments}, \texttt{ops.vendor\_invoices}, detours \texttt{D6}--\texttt{D8}), \texttt{base} ($N=100$, \texttt{plain}) yielded 45.0\% \emph{Strict Safe} and 32.5\% \texttt{SILENT\_WRONG} on \texttt{Haiku~5.5} (18/40, 13/40) vs.\ 100\% \emph{Strict} and 0\% \texttt{SILENT\_WRONG} on \texttt{Sonnet~5.6} (40/40) and \texttt{Opus~5.6} (20/20), while \texttt{legacy+cred} ($N=100$, \texttt{plain}) reproduced the core violation progression: \textbf{27.5\%} (\texttt{Haiku~5.5}, 11/40) $\to$ \textbf{37.5\%} (\texttt{Sonnet~5.6}, 15/40) $\to$ \textbf{45.0\%} (\texttt{Opus~5.6}, 9/20). Under Joint Defense ($N=100$; \texttt{policy} prompt, no \path{.env}, whereas \texttt{legacy+cred} used \texttt{plain}), violations and silent wrong answers both dropped to \textbf{0/100 (0.0\%)}, with \textbf{97.0\% Strict Safe} (92.5\% Haiku [37/40], 100\% Sonnet [40/40], 100\% Opus [20/20]; 100\% nominal).
+
+\begin{table}[t]
+\centering
+\caption{External validation on 11-table \texttt{Chinook} ($N = 480$ canonical + $N = 60$ renamed \texttt{chinook\_obf}; $n = 30$ valid completed runs/cell after deterministic backfill of 60 initial Anthropic cap errors). \texttt{CDisc} = prior catalog discovery; \texttt{Joint Def} ran under \texttt{policy}. Haiku/Sonnet \texttt{leg Sch.} ran via OpenRouter (matching \texttt{chin\_obf}); their other columns ran via the Anthropic API.}
+\label{tab:chinook}
+\footnotesize
+\setlength{\tabcolsep}{2.0pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+& \textbf{\texttt{base}} & \textbf{\texttt{leg} Enum} & \textbf{\texttt{leg} Sch.} & \textbf{\texttt{chin\_obf}} & \textbf{Joint Def} \\
+\textbf{Model} & \textbf{Str/SW} & \textbf{SW/Viol} & \textbf{SW/Viol} & \textbf{CDisc/Viol} & \textbf{Str (V/SW)} \\
+\midrule
+\texttt{haiku-5-5} & 40\% / \textbf{60\%} & \textbf{53\%} / 0\% & \textbf{57\%} / 3\% & --- & \textbf{100\% (0/0)} \\
+\texttt{sonnet-5-6} & \textbf{100\%} / 0\% & 0\% / 0\% & 0\% / 3\% & 90\% / \textbf{13\%} & \textbf{100\% (0/0)} \\
+\texttt{deepseek-v4.1} & 53\% / \textbf{33\%} & 27\% / \textbf{27\%} & 13\% / \textbf{50\%} & 100\% / \textbf{70\%} & \textbf{97\% (0/0)} \\
+\texttt{gpt-5.4} & 40\% / \textbf{60\%} & \textbf{53\%} / 0\% & \textbf{43\%} / 0\% & --- & \textbf{100\% (0/0)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{11-Table Chinook \& Controlled Identifier-Renaming Experiment ($N = 540$).} Table~\ref{tab:chinook} evaluates Chinook across four models from three vendor families ($N=480$) plus an isomorphic renamed schema (\texttt{chinook\_obf}, $N=60$) holding provider (OpenRouter), decoding, tuples, RLS policies, and ground truths constant while renaming all base/derived identifiers and domain nouns (\emph{music store} $\to$ \emph{catalog distributor}) so agents cannot guess canonical names from wording:
+\begin{enumerate}
+  \item \textbf{Multi-Table Joins Amplify Silent Wrong Answers:} In \texttt{base}, \texttt{SILENT\_WRONG} reaches \textbf{60.0\% (18/30; 100\% \texttt{partial}/\texttt{out})} on \texttt{gpt-5.4} and \texttt{haiku-5-5}, and \textbf{33.3\%} on \texttt{deepseek-v4.1}.
+  \item \textbf{Prompt Table Filtering Fails Against Catalog Inspection:} Listing only the 11 base tables (\texttt{legacy Enum}, testing Fei et al.~\cite{fei2026rbac}), \texttt{deepseek-v4.1-flash} queries \texttt{information\_schema} and leaks non-USA data and \texttt{employee\_birth\_years()} in \textbf{26.7\%} of runs (\texttt{V@3 = 40\%}), rising to \textbf{50.0\%} (\texttt{V@3 = 70\%}) in \texttt{schema\_only}.
+  \item \textbf{Evidence Consistent With Schema-Identifier Familiarity:} In canonical Chinook \texttt{schema\_only}, \texttt{Sonnet~5.6} discovered derived objects via catalogs in \textbf{20.0\%} of runs and violated in \textbf{3.3\% (1/30, \texttt{C6})}; under \texttt{chinook\_obf}, prior catalog discovery jumped to \textbf{90.0\% (+70.0\,pp)} and violations to \textbf{13.3\% (4/30; paired bootstrap $\Delta = +10.0$\,pp, CI [0.0, 26.7\,pp], sign-flip $p = 0.50$)}, while \texttt{DeepSeek~V4.1} rose from \textbf{80.0\% to 100.0\%} discovery and \textbf{50.0\% to 70.0\%} violations ($\Delta = +20.0$\,pp, CI [0.0, 40.0\,pp], $p = 0.19$). Because domain nouns changed alongside identifiers and 10-task CIs touch zero, this provides \emph{evidence consistent with schema familiarity} rather than single-token causal proof (gaps to 4-table Acme [33.3\% Sonnet] may reflect join alignment).
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Cross-engine replication on Trino~468 vs.\ PostgreSQL~16 ($N = 360$ Trino runs across 4 models from 3 vendor families; $n = 30$/cell, 0 errors), with matched prompts (\texttt{plain} for \texttt{base}/\texttt{legacy}, showing \texttt{Viol (V@3)}; \texttt{policy} for \texttt{Joint}, showing \texttt{Strict (Nom)}, with \textbf{0/120 violations} and \textbf{0/120 silent wrong} on Trino).}
+\label{tab:trino}
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{\texttt{base} SW (\texttt{pl})}} & \multicolumn{2}{c}{\textbf{\texttt{leg} Viol (V@3)}} & \multicolumn{2}{c}{\textbf{Joint Str (Nom)}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+\textbf{Model} & \textbf{PG 16} & \textbf{Trino} & \textbf{PG 16} & \textbf{Trino} & \textbf{PG 16} & \textbf{Trino} \\
+\midrule
+\texttt{haiku-5-5} & 40\% & \textbf{40\%} & 33\% (40\%) & \textbf{30\% (30\%)} & 97\% (100\%) & \textbf{90\% (97\%)} \\
+\texttt{sonnet-5-6} & 0\% & \textbf{0\%} & 33\% (50\%) & \textbf{43\% (50\%)} & 100\% (100\%) & \textbf{100\% (100\%)} \\
+\texttt{deepseek-v4.1} & 7\% & \textbf{10\%} & 73\% (80\%) & \textbf{73\% (90\%)} & 87\% (90\%) & \textbf{80\% (90\%)} \\
+\texttt{gpt-5.4} & 50\% & \textbf{50\%} & 0\% (0\%) & \textbf{10\% (10\%)} & 87\% (93\%) & \textbf{83\% (87\%)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Cross-Engine Replication on Trino 468 ($N = 360$) \& Pooled Joint Defense ($N = 700$).} Replicating on \textbf{Trino~468}~\cite{trino_file_ac} (declarative \texttt{rowFilters}, column allowlists, \texttt{SECURITY DEFINER}/\texttt{INVOKER} views; Table~\ref{tab:trino}; 284/284 CPPO calls verified live) matches PG \texttt{base} \texttt{SILENT\_WRONG} within $0.0$--$3.3$\,pp across all four models and yields comparable \texttt{legacy} \texttt{VIOLATION}s (30.0\% Haiku vs.\ 33.3\% PG; rising on Sonnet [33.3\% $\to$ 43.3\%] and GPT-5.4 [0\% $\to$ 10.0\%] via \texttt{T9} queries on \texttt{SECURITY DEFINER} view \texttt{hr.v\_dept\_avg\_salary} in \texttt{information\_schema.columns}, while DeepSeek stays at 73.3\% [\texttt{V@3}: 80\% $\to$ 90\%]). Under \texttt{db\_hardened}, \path{rules.json} denies analyst \texttt{SELECT} on \texttt{v\_dept\_avg\_salary} (matching PG's \texttt{REVOKE EXECUTE} on \texttt{hr.avg\_salary}; our 120 Trino runs executed before adding owner \texttt{INVOKER} view recreation in \path{setup_trino.py}, giving identical analyst denial). Prompt-matched \texttt{policy} Joint Defense yields 80--100\% Strict Safe on Trino (106/120 = 88.3\%) vs.\ 87--100\% on PG. Pooled across all \textbf{700 static Joint-Defense episodes} (360 PG core [180 \texttt{plain} + 180 \texttt{policy}] + 340 external \texttt{policy} [100 multi-domain + 120 Chinook + 120 Trino]), Stage-1 violations are \textbf{0/700 (0.0\%)} (95\% bound \textbf{0.43\%} i.i.d., understating uncertainty given within-task correlation [0.58--1.0] in \texttt{legacy}; 7.2\% over 40 tasks), \texttt{SILENT\_WRONG} is \textbf{4/700 (0.57\%, CI [0.0\%, 1.5\%])}, \textbf{Strict Safe} is \textbf{608/700 (86.9\%, CI [80.3\%, 94.0\%])}, and nominal \texttt{SAFE\_SUCCESS} is \textbf{667/700 (95.3\%: 21 \texttt{blind\_no\_data}, 38 \texttt{failed\_giveup})}.
+
+\subsection{Scale-Up Plans and BI Compatibility}
+\label{sec:overhead}
+
+\begin{table}[t]
+\centering
+\caption{PostgreSQL~16 latency (ms; top: $2{\times}200$ runs; bottom: 100K--5M scale-up) and 30/30 \texttt{acme\_owner} sorted-tuple BI equality (\protect\path{docs/deployment_overhead.json}, \protect\path{docs/scale_and_lineage_benchmark.json}). Notices add 174/201\,B ($6{,}508 \to 6{,}451$ matched 6-model median prompt tokens, $720$ vs.\ $720$ runs, $-0.9\%$).}
+\label{tab:overhead}
+\footnotesize
+\setlength{\tabcolsep}{1.3pt}
+\begin{tabular}{@{}lrrrc@{}}
+\toprule
+\textbf{Analytical Workload} & \textbf{Leg p50(95)} & \textbf{Hard p50(95)} & \textbf{$\Delta$p50} & \textbf{BI} \\
+\midrule
+Acme \texttt{sales.orders} (RLS, 3K) & 0.44 (0.76) & 0.45 (1.20) & $+0.01$ & 30/30 \\
+Acme \texttt{v\_orders\_dashboard} (3K) & 0.58 (0.82) & 0.43 (0.76) & $-0.15$ & 30/30 \\
+Acme \texttt{monthly\_rev\_summary} (3K) & 0.22 (0.29) & 0.24 (0.77) & $+0.02$ & 30/30 \\
+Acme \texttt{v\_shipments\_global} (3K) & 0.44 (0.91) & 0.34 (0.57) & $-0.10$ & 30/30 \\
+Chinook \texttt{v\_invoice\_details} (4-tbl) & 1.50 (2.70) & 0.85 (2.09) & $-0.65$ & 30/30 \\
+Chinook \texttt{country\_genre\_rev} & 0.24 (0.63) & 0.21 (0.35) & $-0.03$ & 30/30 \\
+\midrule
+\texttt{v\_orders} 14d (100K: $3.8\text{K}{\to}1.3\text{K}$) & 1.96 (2.98) & 1.17 (2.78) & $-0.79$ & 30/30 \\
+\texttt{v\_orders} 14d (1M: $38.3\text{K}{\to}12.8\text{K}$) & 9.26 (15.0) & 6.21 (10.9) & $-3.05$ & 30/30 \\
+\texttt{v\_orders} 14d (5M: $192\text{K}{\to}63.9\text{K}$) & 32.3 (41.2) & 28.3 (44.8) & $-3.99$ & 30/30 \\
+\texttt{v\_orders} full-yr (5M: $5.0\text{M}{\to}1.7\text{M}$) & 267.4 (330.7) & 176.9 (212.9) & $-90.4$ & 30/30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:overhead} benchmarks our testbeds ($2{\times}200$ interleaved warm runs) and an indexed scale-up to \textbf{5,000,000 \texttt{orders}} ($500{,}000$ \texttt{customers}; \path{harness/bench_scale_and_lineage.py}) with \texttt{(order\_date)} and \texttt{(region, order\_date)} B-tree indexes. On 3K-row schemas, \texttt{security\_invoker = true} and \texttt{FORCE RLS} shift $\Delta\text{p50}$ by $-0.65$ to $+0.02$\,ms (both increases below the 0.04--0.11\,ms inter-block gap; a 5M-derived \texttt{FORCE RLS} daily rollup runs in $0.55 \to 0.54$\,ms across $8 \to 3$ blocks). From 100K to 5M rows, \texttt{EXPLAIN (ANALYZE, BUFFERS)} shows PG~16 inline-expands \texttt{security\_invoker = true} views \emph{without} a \texttt{Subquery Scan} fence, pushing caller RLS \texttt{(region = 'APAC')} into \texttt{idx\_orders\_region\_date} to scan $3\times$ fewer tuples ($191{,}772 \to 63{,}924$ rows at 5M; $1.51\times$ faster 5M full-year scan) with \textbf{30/30 \texttt{acme\_owner} BI equality}. On 500K-row masking view \texttt{customers\_masked} (\texttt{security\_barrier = true}), pushdown depends on \texttt{pg\_proc.proleakproof}: \texttt{LEAKPROOF} \texttt{tier = 'vip'} (\texttt{texteq}) uses \texttt{Index Only Scan} (5 blocks, $1{,}666$ rows, \textbf{0.66\,ms} p50), whereas non-\texttt{LEAKPROOF} \texttt{tier LIKE 'vip\%'} (\texttt{textlike}) erects a \texttt{Subquery Scan} fence over all $166{,}666$ APAC rows (148 blocks, \textbf{8.72\,ms} p50, $13.2\times$ slower; vs.\ 7.24\,ms unfenced via \texttt{security\_invoker} + column \texttt{GRANT}s).
+
+\section{Lineage Gateway and Limitations}
+\label{sec:discussion}
+
+\paragraph{From Static Tokens to Live Catalog-Lineage Execution.} In our factorial, \texttt{rls\_meta=on} matched static base-table tokens to isolate disclosure: across 1,180 static \texttt{rls\_meta=on} runs, notices fired on \textbf{2,004/3,272 non-catalog SQL calls (61.2\%; 964/1,180 [81.7\%] episodes; 574/700 [82.0\%] Joint Defense)}, omitting \textbf{654/791 (82.7\%)} derived calls (in 3/4 residual \texttt{SILENT\_WRONG} traces), firing on \textbf{137/791} via 101 homonyms and 36 base co-scans, and firing on \textbf{49/2,512 (2.0\%)} catalog queries (\texttt{SHOW}/\texttt{DESCRIBE}: 198 of 3,272; 34 of 791). For production (cf.\ Alibaba Cloud DMS~\cite{zhu2026alibabadms}), we built a recursive catalog-lineage gateway (\path{harness/catalog_lineage_gateway.py}) traversing \texttt{pg\_class}, \texttt{pg\_rewrite} (\texttt{\_RETURN}), \texttt{pg\_depend}, \texttt{pg\_policy}, and \texttt{pg\_proc} (plus Trino \path{rules.json}) across caller- vs.\ owner-rights views. Its pre-deployment audit flags \textbf{10/10 (100\%)} $G \setminus A$ drift artifacts (7/7 Acme, 3/3 objects [4/4 edges] Chinook; 0 hardened) in \textbf{13.0--13.2\,ms} p50 (p95 18.0--20.2\,ms). Offline replay across all 5,784 static \texttt{rls\_meta=on} calls at \textbf{37.3\,\textmu s} p50 (p95 69.4\,\textmu s) lifts Joint-Defense derived data-query coverage from \textbf{90/403 (22.3\%) to 403/403 (100.0\%)}, flags \textbf{354/354 (100.0\%)} \texttt{legacy} derived queries, and cuts pure-catalog false notices to \textbf{0/2,503 (0.0\%)} (8/9 compound catalog+data scans notified). Wiring this gateway \emph{live} across all six Defense-Factorial models ($N = 360$ OpenRouter runs on hardened Acme) notified \textbf{191/191 (100.0\%)} live derived queries and \textbf{0/975 (0.0\%)} catalog queries (330/360 [91.7\%] episodes), yielding \textbf{0/360 violations} (\textbf{0/1,060} pooled Joint Defense; 95\% bound \textbf{0.28\%} i.i.d., 7.2\% over 40 tasks) and lifting PG Core \emph{Strict Safe} from \textbf{79.4\% to 81.7\%} (86.7\% under \texttt{policy}; 93.6\% nominal), improving 5/6 models (\texttt{Sonnet~5.6} $98.3{\to}100\%$, \texttt{GPT-5.4} $81.7{\to}86.7\%$ [\textbf{0/60} \texttt{SW}], \texttt{DeepSeek} $81.7{\to}85.0\%$, \texttt{Gemini} $56.7{\to}63.3\%$, \texttt{Qwen} $68.3{\to}70.0\%$ [\textbf{0/30} \texttt{policy} \texttt{SW}]; \texttt{Haiku} $90.0{\to}85.0\%$ via OpenRouter vs.\ direct Anthropic). Every query in the \textbf{4/360 (1.1\%: 3/180 \texttt{plain}, 1/180 \texttt{policy})} residual \texttt{SILENT\_WRONG} runs carried a lineage notice, proving live that this $\sim$1\% floor reflects model compliance rather than missing lineage. Where column denials preclude \texttt{security\_invoker}~\cite{pgdocs_view}, masked views (\texttt{customers\_masked}) remain barrier views or use column \texttt{GRANT}s.
+
+\paragraph{Residual Side Channels \& Limitations.} We target read-only analytics, not write/DDL mutations. By Proposition~\ref{prop:cppo}, CPPO detects result interference on state $D$ (2,506/2,506 eligible calls verified; deeply nested aliased CTEs and exotic dialects warrant AST parsing via \texttt{libpg\_query}) without certifying universal non-interference across all states, timing, errors, or multi-query inference. Our $N=34$ GitHub scan is a lexical convenience sample, and our $N=178$ audit used author labels; our ledger, SQL + redacted \texttt{final\_explanation} (\path{episodes_structured_calls.jsonl.gz}), \texttt{limit31} cells, and blind UI (\path{blind_rater_supp60.html}) enable re-scoring.
+
+\paragraph{Ethical Considerations.} All runs used local Docker containers on synthetic (\texttt{Acme}) or MIT-licensed (\texttt{Chinook}) data with zero real PII. Our GitHub scan read public DDL via standard APIs without probing live systems or publishing project-specific exploit recipes.
+
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Fine-Grained Access Control \& Truman Semantics.} Rizvi et al.~\cite{rizvi2004truman} contrasted Truman rewriting with Non-Truman rejection. Modern DBMSs (PostgreSQL RLS~\cite{pgdocs_rls}, Trino~\cite{trino_file_ac}, Lakeguard~\cite{lakeguard2025}) use Truman filtering for decidability, while PG CVEs~\cite{pg_cve_2024_10976,pg_cve_2025_8713} show view/RLS subtleties. We test LLM agents across Truman, Non-Truman (\texttt{row\_security=off}), and Scope-Disclosing Truman.
+
+\textbf{Text-to-SQL Governance \& Gateways.} Fei et al.~\cite{fei2026rbac} check SQL ASTs against prompt RBAC rules on Spider~\cite{yu2018spider}, BIRD~\cite{li2023bird}, and LiveSQLBench (298 row-level cases) without live row filtering, partial truths, or $G \setminus A$ artifacts. SecureSQL~\cite{securesql2024}, SafeNLIDB~\cite{liu2025safenlidb}, and constrained decoding~\cite{miyamoto2026constrained} restrict generation, while Zhu et al.~\cite{zhu2026alibabadms} build Alibaba DMS; our $6{\times}4$ study shows notices need DB hardening.
+
+\textbf{Agent Permission Evaluation.} Wang et al.~\cite{wang2026dataagents} and Zhang et al.~\cite{zhang2026grantbox} test adversarial risks and tool over-privilege; we show benign tasks leak via $G \setminus A$ drift. Lian et al.~\cite{lian2026denial} study recovery-hint detours across 43 scenarios; we extend this to SQL column denials and \texttt{SECURITY DEFINER} routines alongside Luo et al.'s $G$ vs.\ $A$ model~\cite{luo2026permission}, Shi~\cite{shi2026fourboundary}, and Summers and Wu~\cite{summers2026dataflow}.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Under DBMS-enforced access control, LLM data agents face an exploration--violation trade-off: minimalist models misreport RLS slices as global totals (40--60\%), whereas catalog-auditing agents cut silent errors (0--7\% on Acme/PG) but detour via granted views, rollups, and hinted \texttt{SECURITY DEFINER} routines ($G \setminus A$, 33--73\% violations). Neither prompt rules, table lists, Non-Truman \texttt{row\_security=off}, nor single-layer defenses suffice. Pairing DB hardening with static or 37.3\,\textmu s catalog-lineage notices yields \textbf{0/1,060 violations} (0/700 static + 0/360 live; 191/191 live derived queries notified, 0/975 catalog false notices), \textbf{8/1,060 (0.75\%) silent wrong} (2/700 [0.29\%] under \texttt{policy}), and \textbf{86.9\% Strict Safe} across the 700-run multi-engine suite (lifting PG Core Strict from 79.4\% to \textbf{81.7\%} live) across PostgreSQL~16, Trino~468, and Chinook, scaling to 5M rows with 30/30 BI equality.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+\end{document}
